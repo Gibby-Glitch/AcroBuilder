@@ -316,6 +316,13 @@ table.judgetable td.jlabelcol{ width:44%; }
 .poscell.active{ background:var(--accent); color:var(--accent-fg); border-color:var(--accent); border-style:solid; }
 .posnote{ font-size:12px; color:var(--fg); margin-top:6px; }
 .posnote b{ color:var(--accent); }
+.posgrid.compact{ grid-template-columns:repeat(5, 30px); grid-template-rows:repeat(5, 30px); gap:2px; }
+.posgrid.compact .poscell{ font-size:11px; border-radius:5px; }
+.posgridwrap.inline{ margin:4px 0 0; }
+.posgridwrap.inline .poslabel{ font-size:10px; margin-bottom:4px; }
+.posgridwrap.inline .posnote{ font-size:11px; margin-top:4px; }
+.notjudgedtag{ background:var(--warn); color:var(--accent-fg); border-radius:6px; padding:3px 8px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; }
+.skillcard.notjudged{ border-style:dashed; border-color:var(--warn); }
 
 /* practice-view team skill rows */
 .pteamsegment{ background:var(--surface); border:2px solid var(--accent); border-radius:10px; padding:14px 16px; margin-bottom:10px; }
@@ -1492,10 +1499,11 @@ function positionLabel(id){
   var p = FLOOR_POSITIONS.filter(function(x){ return x.id===id; })[0];
   return p ? p.label : id;
 }
-function positionPicker(rec, isRunning, onChange){
-  var wrap = el("div",{class:"posgridwrap"});
-  wrap.appendChild(el("div",{class:"poslabel"},["Floor position"+(isRunning?" — 3x3 grid or 4 outer corners (running start)":" — 3x3 grid")]));
-  var grid = el("div",{class:"posgrid"});
+function positionPicker(rec, isRunning, onChange, opts){
+  opts = opts || {};
+  var wrap = el("div",{class:"posgridwrap"+(opts.inline?" inline":"")});
+  wrap.appendChild(el("div",{class:"poslabel"},[opts.label || ("Floor position"+(isRunning?" — 3x3 grid or 4 outer corners (running start)":" — 3x3 grid"))]));
+  var grid = el("div",{class:"posgrid"+(opts.compact?" compact":"")});
   for(var r=0; r<5; r++){
     for(var c=0; c<5; c++){
       var pos = null;
@@ -1537,10 +1545,21 @@ function getSegSkills(seg){
     seg.skills = [{
       skill: seg.skill || {},
       instances: (seg.instances && seg.instances.length) ? seg.instances : [{}],
-      position: null,
-      syncedWithPrev: false
+      syncedWithPrev: false,
+      notJudged: false
     }];
   }
+  // Lazy migration: skill-level position -> first performer group's position,
+  // and ensure each skill has the notJudged flag defined.
+  seg.skills.forEach(function(sk){
+    sk.instances = sk.instances || [{}];
+    if(sk.position){
+      var anyGroupHasPos = sk.instances.some(function(inst){ return inst && inst.position; });
+      if(!anyGroupHasPos) sk.instances[0].position = sk.position;
+      delete sk.position;
+    }
+    if(typeof sk.notJudged === "undefined") sk.notJudged = false;
+  });
   return seg.skills;
 }
 
@@ -1595,6 +1614,7 @@ function teamTally(lvl){
     if(seg.filler) return;
     if(tally[seg.category]){
       getSegSkills(seg).forEach(function(sk){
+        if(sk.notJudged) return;   // visual filler at the skill level: not counted
         var cnt = (sk.instances && sk.instances.length) || 1;
         tally[seg.category].n += cnt;
         if(cnt > 1) tally[seg.category].synced += cnt;
@@ -1701,11 +1721,12 @@ function viewTeam(container){
       sk.position = sk.position || null;
       sk.syncedWithPrev = !!sk.syncedWithPrev;
 
-      var scard = el("div",{class:"skillcard"});
+      var scard = el("div",{class:"skillcard"+(sk.notJudged?" notjudged":"")});
       var hdr = el("div",{class:"skillhead"});
       var titleWrap = el("div",{style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap;"});
       titleWrap.appendChild(el("span",{},["Skill "+(si+1)+" of "+skills.length]));
       if(si>0 && sk.syncedWithPrev) titleWrap.appendChild(el("span",{class:"skilltag"},["↔ at the same time as Skill "+si]));
+      if(sk.notJudged) titleWrap.appendChild(el("span",{class:"notjudgedtag"},["Not judged — visual filler"]));
       hdr.appendChild(titleWrap);
 
       var btns = el("div",{class:"skillbtns"});
@@ -1724,6 +1745,12 @@ function viewTeam(container){
           var tmp=skills[idx+1]; skills[idx+1]=skills[idx]; skills[idx]=tmp; save(); renderTeam();
         }},["↓"])); })(si);
       }
+      // Per-skill "not judged" toggle - works like a skill-level filler
+      var njLabel = el("label",{class:"checkline"});
+      var njCb = el("input",{type:"checkbox"}); njCb.checked = !!sk.notJudged;
+      njCb.addEventListener("change", function(){ sk.notJudged = njCb.checked; save(); renderTeam(); });
+      njLabel.appendChild(njCb); njLabel.appendChild(document.createTextNode(" Not judged (visual filler)"));
+      btns.appendChild(njLabel);
       if(skills.length>1){
         (function(idx){ btns.appendChild(el("button",{class:"removebtn", type:"button", onclick:function(){
           skills.splice(idx,1); save(); renderTeam();
@@ -1740,10 +1767,8 @@ function viewTeam(container){
       inner.style.border = "none"; inner.style.padding = "0"; inner.style.margin = "0"; inner.style.background = "transparent";
       scard.appendChild(inner);
 
-      scard.appendChild(positionPicker(sk, isRunning, function(){ renderTeam(); }));
-
       scard.appendChild(el("div",{style:"font-weight:700;font-size:11px;margin:12px 0 6px;color:var(--fg-dim);text-transform:uppercase;letter-spacing:.03em;"},
-        ["Performers — add one block per synced group (up to 10)"]));
+        ["Performers — one block per group that performs the skill (each gets its own floor position)"]));
       sk.instances.forEach(function(inst, ii){
         var instWrap = el("div",{style:"border-top:1px dashed var(--border); padding-top:8px; margin-top:8px;"});
         var instHeader = el("div",{style:"display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"});
@@ -1755,6 +1780,7 @@ function viewTeam(container){
         var instRow = el("div",{class:"row"});
         instanceRoleFields(seg.category, inst).forEach(function(f){ instRow.appendChild(f); });
         instWrap.appendChild(instRow);
+        instWrap.appendChild(positionPicker(inst, isRunning, function(){ renderTeam(); }, {compact:true, inline:true, label:"Floor position for this group"+(isRunning?" — grid or outer corner":"")}));
         scard.appendChild(instWrap);
       });
       if(sk.instances.length < 10){
@@ -1764,7 +1790,7 @@ function viewTeam(container){
       card.appendChild(scard);
     });
     card.appendChild(el("button",{class:"ghostbtn", type:"button", style:"margin-top:10px;", onclick:function(){
-      skills.push({skill:{}, instances:[{}], position:null, syncedWithPrev:false});
+      skills.push({skill:{}, instances:[{}], syncedWithPrev:false, notJudged:false});
       save(); renderTeam();
     }},["+ Add skill to this segment"]));
 
@@ -1787,7 +1813,7 @@ function viewTeam(container){
   });
 
   var addBtn = el("button",{class:"ghostbtn", type:"button", onclick:function(){
-    bucket.segments.push({category:"Acro", filler:false, skills:[{skill:{}, instances:[{}], position:null, syncedWithPrev:false}]});
+    bucket.segments.push({category:"Acro", filler:false, skills:[{skill:{}, instances:[{}], syncedWithPrev:false, notJudged:false}]});
     save(); renderTeam();
   }},["+ Add segment"]);
   container.appendChild(addBtn);
@@ -1866,15 +1892,15 @@ function buildExportText(){
       lines.push("\n"+(i+1)+". "+seg.category+(seg.filler?" [FILLER — not judged, not counted]":""));
       getSegSkills(seg).forEach(function(sk, si){
         var label = skillLabelFor(seg.category, sk.skill||{}) || "(skill not set)";
-        var val = ((sk.skill && sk.skill._value)||0).toFixed(2);
-        var pos = sk.position ? " @"+positionLabel(sk.position) : "";
+        var valTxt = sk.notJudged ? "not judged" : ("+"+((sk.skill && sk.skill._value)||0).toFixed(2));
         var tag = sk.syncedWithPrev ? " [↔ same time as Skill "+si+"]" : "";
-        lines.push("    Skill "+(si+1)+pos+tag+": "+label+" → +"+val);
-        var perfs = (sk.instances||[]).map(function(inst,ii){
+        var njTag = sk.notJudged ? " [NOT JUDGED]" : "";
+        lines.push("    Skill "+(si+1)+tag+njTag+": "+label+" → "+valTxt);
+        (sk.instances||[]).forEach(function(inst,ii){
           var names = instanceNames(inst).join(", ");
-          return (sk.instances.length>1 ? "Group "+(ii+1)+": " : "")+(names||"(unassigned)");
-        }).join(" | ");
-        if(perfs) lines.push("      "+perfs);
+          var ppos = inst.position ? " @"+positionLabel(inst.position) : "";
+          lines.push("      "+(sk.instances.length>1 ? "Group "+(ii+1) : "Performers")+ppos+": "+(names||"(unassigned)"));
+        });
       });
     });
   }
@@ -1998,20 +2024,29 @@ function viewJudges(container){
     wrap.appendChild(sheetTitle(lvl, "TEAM ROUTINE"));
     var rows = [];
     t.segments.forEach(function(seg, segIdx){
-      getSegSkills(seg).forEach(function(sk, skIdx){
+      var skArr = getSegSkills(seg);
+      skArr.forEach(function(sk, skIdx){
         var label = skillLabelFor(seg.category, sk.skill||{}) || "(skill)";
-        var names = (sk.instances||[]).map(instanceNames).filter(function(g){ return g.length; }).map(function(g){ return g.join("/"); }).join(", ");
+        // Group list: "Amanda/Nia @TL, Charlee @TR" when groups have their own positions
+        var perGroup = (sk.instances||[]).map(function(inst){
+          var nm = instanceNames(inst).join("/");
+          var pp = inst.position ? " @"+positionLabel(inst.position) : "";
+          return nm ? (nm+pp) : (pp.trim());
+        }).filter(function(x){ return x; }).join(", ");
         var val = (sk.skill && sk.skill._value) || 0;
-        var pos = sk.position ? " @"+positionLabel(sk.position) : "";
         var tag = sk.syncedWithPrev ? " ↔" : "";
-        var idx = (segIdx+1)+(getSegSkills(seg).length>1 ? "."+(skIdx+1) : "")+" "+seg.category;
-        rows.push({text: idx+": "+label+pos+tag+(names?" ("+names+")":"") + (seg.filler?"  [FILLER — DO NOT JUDGE]":"  "+val.toFixed(2))});
+        var idx = (segIdx+1)+(skArr.length>1 ? "."+(skIdx+1) : "")+" "+seg.category;
+        var score = (seg.filler || sk.notJudged) ? "  [NOT JUDGED]" : "  "+val.toFixed(2);
+        rows.push({text: idx+": "+label+tag+(perGroup?" ("+perGroup+")":"") + score});
       });
     });
     var catValues = {}; Object.keys(TEAM_REQ[lvl]).forEach(function(k){ catValues[k]=[]; });
     t.segments.forEach(function(seg){
       if(seg.filler || !catValues[seg.category]) return;
-      getSegSkills(seg).forEach(function(sk){ catValues[seg.category].push((sk.skill&&sk.skill._value)||0); });
+      getSegSkills(seg).forEach(function(sk){
+        if(sk.notJudged) return;   // visual filler at skill level
+        catValues[seg.category].push((sk.skill&&sk.skill._value)||0);
+      });
     });
     var avgParts = [], totalSV = 0;
     Object.keys(catValues).forEach(function(k){
@@ -2240,12 +2275,13 @@ function viewPracticeTeam(container){
       var h = el("div",{class:"pteamskillhead"});
       var label = skillLabelFor(seg.category, sk.skill||{}) || "(skill not set yet)";
       h.appendChild(el("span",{},["Skill "+(si+1)+": "+label]));
-      if(sk.position) h.appendChild(el("span",{class:"ptpos"},["@"+positionLabel(sk.position)]));
       if(sk.syncedWithPrev) h.appendChild(el("span",{class:"pttag"},["same time as Skill "+si]));
+      if(sk.notJudged) h.appendChild(el("span",{class:"pttag"},["not judged"]));
       row.appendChild(h);
       var perfs = (sk.instances||[]).map(function(inst,ii){
         var names = instanceNames(inst).join(", ");
-        return (sk.instances.length>1 ? "Group "+(ii+1)+": " : "")+(names||"(unassigned)");
+        var pp = inst.position ? " @"+positionLabel(inst.position) : "";
+        return (sk.instances.length>1 ? "Group "+(ii+1)+pp+": " : (pp?pp.trim()+" — ":""))+(names||"(unassigned)");
       }).join("   |   ");
       row.appendChild(el("div",{class:"pteamskillperf"},[perfs || "No athletes assigned yet — set this in Edit mode"]));
       block.appendChild(row);
@@ -2365,14 +2401,16 @@ function computeUsage(lvl){
     t.segments.forEach(function(seg,i){
       getSegSkills(seg).forEach(function(sk,si){
         var lbl = skillLabelFor(seg.category, sk.skill||{});
-        var where = "#"+(i+1)+" "+seg.category+" · Skill "+(si+1)+(lbl?" — "+lbl:"")+(sk.position?" @"+positionLabel(sk.position):"");
+        var baseWhere = "#"+(i+1)+" "+seg.category+" · Skill "+(si+1)+(lbl?" — "+lbl:"");
+        var sec = "Team Routine"+(seg.filler?" (filler)":(sk.notJudged?" (not judged)":""));
         var n = (sk.instances||[]).length;
         (sk.instances||[]).forEach(function(inst,j){
+          var where = baseWhere + (inst.position ? " @"+positionLabel(inst.position) : "");
           var rolesHere = ["sideBase","frontBase","backBase","flyer","bottomBase","mid","catcher","athletes"];
           rolesHere.forEach(function(k){
             if(inst[k] && inst[k].length){
               var pre = n>1 ? "Group "+(j+1)+" · " : "";
-              add(inst[k], "Team Routine"+(seg.filler?" (filler)":""), where, pre+(ROLE_LABELS[k]||k));
+              add(inst[k], sec, where, pre+(ROLE_LABELS[k]||k));
             }
           });
         });
