@@ -1541,8 +1541,10 @@ function positionPicker(rec, isRunning, onChange, opts){
    previous skill" marker. Wraps the old data into one skill on first access so
    nothing is lost; the next save() persists the migrated shape. */
 function getSegSkills(seg){
+  var fallbackCat = seg.category || "Acro";
   if(!seg.skills || !seg.skills.length){
     seg.skills = [{
+      category: fallbackCat,
       skill: seg.skill || {},
       instances: (seg.instances && seg.instances.length) ? seg.instances : [{}],
       syncedWithPrev: false,
@@ -1550,7 +1552,8 @@ function getSegSkills(seg){
     }];
   }
   // Lazy migration: skill-level position -> first performer group's position,
-  // and ensure each skill has the notJudged flag defined.
+  // ensure each skill has notJudged, and ensure each skill carries its own
+  // category (was formerly stored only at the segment level).
   seg.skills.forEach(function(sk){
     sk.instances = sk.instances || [{}];
     if(sk.position){
@@ -1559,6 +1562,7 @@ function getSegSkills(seg){
       delete sk.position;
     }
     if(typeof sk.notJudged === "undefined") sk.notJudged = false;
+    if(!sk.category) sk.category = fallbackCat;
   });
   return seg.skills;
 }
@@ -1612,14 +1616,13 @@ function teamTally(lvl){
   var tally = {}; Object.keys(TEAM_REQ[lvl]).forEach(function(k){ tally[k]={n:0,synced:0}; });
   (bucket.segments||[]).forEach(function(seg){
     if(seg.filler) return;
-    if(tally[seg.category]){
-      getSegSkills(seg).forEach(function(sk){
-        if(sk.notJudged) return;   // visual filler at the skill level: not counted
-        var cnt = (sk.instances && sk.instances.length) || 1;
-        tally[seg.category].n += cnt;
-        if(cnt > 1) tally[seg.category].synced += cnt;
-      });
-    }
+    getSegSkills(seg).forEach(function(sk){
+      if(sk.notJudged) return;   // visual filler at the skill level: not counted
+      if(!tally[sk.category]) return;
+      var cnt = (sk.instances && sk.instances.length) || 1;
+      tally[sk.category].n += cnt;
+      if(cnt > 1) tally[sk.category].synced += cnt;
+    });
   });
   return tally;
 }
@@ -1700,11 +1703,7 @@ function viewTeam(container){
         ["FILLER — not a required element, does not count toward requirements"]));
     }
     var header = el("div",{class:"row"});
-    header.appendChild(field("Segment "+(idx+1)+" — Category", selectEl(Object.keys(TEAM_REQ[lvl]), seg.category, function(v){
-      seg.category=v;
-      getSegSkills(seg).forEach(function(sk){ sk.skill={}; sk.instances=[{}]; sk.position=null; });
-      save(); renderTeam();
-    })));
+    header.appendChild(field("Segment "+(idx+1), el("div",{style:"font-size:12.5px;color:var(--fg-dim);padding:7px 0;"},["A time chunk of the routine — add one or more skill cards below, each with its own category."])));
     var fillerLabel = el("label",{class:"checkline"});
     var fillerCb = el("input",{type:"checkbox"}); fillerCb.checked = seg.filler;
     fillerCb.addEventListener("change", function(){ seg.filler = fillerCb.checked; save(); renderTeam(); });
@@ -1713,18 +1712,18 @@ function viewTeam(container){
     card.appendChild(header);
     if(seg.filler) card.appendChild(el("div",{class:"hint"},["Marked filler — gives a less experienced/newer athlete a moment in the routine. It will still print on the judges' sheet, clearly labeled, but is excluded from your requirements tally and from the SV total."]));
 
-    var isRunning = (seg.category==="Running Tumbling");
     var skills = getSegSkills(seg);
     skills.forEach(function(sk, si){
+      sk.category = sk.category || "Acro";
       sk.skill = sk.skill || {};
       sk.instances = (sk.instances && sk.instances.length) ? sk.instances : [{}];
-      sk.position = sk.position || null;
       sk.syncedWithPrev = !!sk.syncedWithPrev;
+      var isRunning = (sk.category==="Running Tumbling");
 
       var scard = el("div",{class:"skillcard"+(sk.notJudged?" notjudged":"")});
       var hdr = el("div",{class:"skillhead"});
       var titleWrap = el("div",{style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap;"});
-      titleWrap.appendChild(el("span",{},["Skill "+(si+1)+" of "+skills.length]));
+      titleWrap.appendChild(el("span",{},["Skill "+(si+1)+" of "+skills.length+" — "+sk.category]));
       if(si>0 && sk.syncedWithPrev) titleWrap.appendChild(el("span",{class:"skilltag"},["↔ at the same time as Skill "+si]));
       if(sk.notJudged) titleWrap.appendChild(el("span",{class:"notjudgedtag"},["Not judged — visual filler"]));
       hdr.appendChild(titleWrap);
@@ -1759,10 +1758,21 @@ function viewTeam(container){
       hdr.appendChild(btns);
       scard.appendChild(hdr);
 
+      (function(skRef){
+        scard.appendChild(el("div",{class:"row", style:"margin-bottom:4px;"},[
+          field("Category for this skill", selectEl(Object.keys(TEAM_REQ[lvl]), skRef.category, function(v){
+            skRef.category = v;
+            skRef.skill = {};      // skill-specific data (entry/top/etc.) doesn't apply across categories
+            // Performer groups and their positions are kept; role fields that don't apply to the new category just stop showing.
+            save(); renderTeam();
+          }))
+        ]));
+      })(sk);
+
       var inner;
-      if(seg.category==="Pyramid") inner = pyramidSkillCard(sk.skill, lvl, null, null, null, true);
-      else if(seg.category==="Toss") inner = tossSkillCard(sk.skill, lvl, null, null, null, true);
-      else if(seg.category==="Standing Tumbling" || seg.category==="Running Tumbling") inner = tumblePassCard(sk.skill, lvl, null, null, null, true);
+      if(sk.category==="Pyramid") inner = pyramidSkillCard(sk.skill, lvl, null, null, null, true);
+      else if(sk.category==="Toss") inner = tossSkillCard(sk.skill, lvl, null, null, null, true);
+      else if(sk.category==="Standing Tumbling" || sk.category==="Running Tumbling") inner = tumblePassCard(sk.skill, lvl, null, null, null, true);
       else inner = acroSkillCard(sk.skill, null, null, null, true);
       inner.style.border = "none"; inner.style.padding = "0"; inner.style.margin = "0"; inner.style.background = "transparent";
       scard.appendChild(inner);
@@ -1778,7 +1788,7 @@ function viewTeam(container){
         }
         instWrap.appendChild(instHeader);
         var instRow = el("div",{class:"row"});
-        instanceRoleFields(seg.category, inst).forEach(function(f){ instRow.appendChild(f); });
+        instanceRoleFields(sk.category, inst).forEach(function(f){ instRow.appendChild(f); });
         instWrap.appendChild(instRow);
         instWrap.appendChild(positionPicker(inst, isRunning, function(){ renderTeam(); }, {compact:true, inline:true, label:"Floor position for this group"+(isRunning?" — grid or outer corner":"")}));
         scard.appendChild(instWrap);
@@ -1790,7 +1800,8 @@ function viewTeam(container){
       card.appendChild(scard);
     });
     card.appendChild(el("button",{class:"ghostbtn", type:"button", style:"margin-top:10px;", onclick:function(){
-      skills.push({skill:{}, instances:[{}], syncedWithPrev:false, notJudged:false});
+      var inheritCat = (skills[skills.length-1] && skills[skills.length-1].category) || "Acro";
+      skills.push({category: inheritCat, skill:{}, instances:[{}], syncedWithPrev:false, notJudged:false});
       save(); renderTeam();
     }},["+ Add skill to this segment"]));
 
@@ -1813,7 +1824,7 @@ function viewTeam(container){
   });
 
   var addBtn = el("button",{class:"ghostbtn", type:"button", onclick:function(){
-    bucket.segments.push({category:"Acro", filler:false, skills:[{skill:{}, instances:[{}], syncedWithPrev:false, notJudged:false}]});
+    bucket.segments.push({filler:false, skills:[{category:"Acro", skill:{}, instances:[{}], syncedWithPrev:false, notJudged:false}]});
     save(); renderTeam();
   }},["+ Add segment"]);
   container.appendChild(addBtn);
@@ -1889,13 +1900,13 @@ function buildExportText(){
   if(t && t.segments && t.segments.length){
     lines.push("\n\nTEAM ROUTINE SEGMENTS (in order)");
     t.segments.forEach(function(seg, i){
-      lines.push("\n"+(i+1)+". "+seg.category+(seg.filler?" [FILLER — not judged, not counted]":""));
+      lines.push("\n"+(i+1)+". Segment"+(seg.filler?" [FILLER — not judged, not counted]":""));
       getSegSkills(seg).forEach(function(sk, si){
-        var label = skillLabelFor(seg.category, sk.skill||{}) || "(skill not set)";
+        var label = skillLabelFor(sk.category, sk.skill||{}) || "(skill not set)";
         var valTxt = sk.notJudged ? "not judged" : ("+"+((sk.skill && sk.skill._value)||0).toFixed(2));
         var tag = sk.syncedWithPrev ? " [↔ same time as Skill "+si+"]" : "";
         var njTag = sk.notJudged ? " [NOT JUDGED]" : "";
-        lines.push("    Skill "+(si+1)+tag+njTag+": "+label+" → "+valTxt);
+        lines.push("    Skill "+(si+1)+" ("+sk.category+")"+tag+njTag+": "+label+" → "+valTxt);
         (sk.instances||[]).forEach(function(inst,ii){
           var names = instanceNames(inst).join(", ");
           var ppos = inst.position ? " @"+positionLabel(inst.position) : "";
@@ -2026,8 +2037,7 @@ function viewJudges(container){
     t.segments.forEach(function(seg, segIdx){
       var skArr = getSegSkills(seg);
       skArr.forEach(function(sk, skIdx){
-        var label = skillLabelFor(seg.category, sk.skill||{}) || "(skill)";
-        // Group list: "Amanda/Nia @TL, Charlee @TR" when groups have their own positions
+        var label = skillLabelFor(sk.category, sk.skill||{}) || "(skill)";
         var perGroup = (sk.instances||[]).map(function(inst){
           var nm = instanceNames(inst).join("/");
           var pp = inst.position ? " @"+positionLabel(inst.position) : "";
@@ -2035,17 +2045,18 @@ function viewJudges(container){
         }).filter(function(x){ return x; }).join(", ");
         var val = (sk.skill && sk.skill._value) || 0;
         var tag = sk.syncedWithPrev ? " ↔" : "";
-        var idx = (segIdx+1)+(skArr.length>1 ? "."+(skIdx+1) : "")+" "+seg.category;
+        var idx = (segIdx+1)+(skArr.length>1 ? "."+(skIdx+1) : "")+" "+sk.category;
         var score = (seg.filler || sk.notJudged) ? "  [NOT JUDGED]" : "  "+val.toFixed(2);
         rows.push({text: idx+": "+label+tag+(perGroup?" ("+perGroup+")":"") + score});
       });
     });
     var catValues = {}; Object.keys(TEAM_REQ[lvl]).forEach(function(k){ catValues[k]=[]; });
     t.segments.forEach(function(seg){
-      if(seg.filler || !catValues[seg.category]) return;
+      if(seg.filler) return;
       getSegSkills(seg).forEach(function(sk){
-        if(sk.notJudged) return;   // visual filler at skill level
-        catValues[seg.category].push((sk.skill&&sk.skill._value)||0);
+        if(sk.notJudged) return;
+        if(!catValues[sk.category]) return;
+        catValues[sk.category].push((sk.skill&&sk.skill._value)||0);
       });
     });
     var avgParts = [], totalSV = 0;
@@ -2268,13 +2279,13 @@ function viewPracticeTeam(container){
   }
   segs.forEach(function(seg, idx){
     var block = el("div",{class:"pteamsegment"});
-    block.appendChild(el("div",{class:"ptsegtitle"},[(idx+1)+". "+seg.category+(seg.filler?" — FILLER":"")]));
+    block.appendChild(el("div",{class:"ptsegtitle"},["Segment "+(idx+1)+(seg.filler?" — FILLER":"")]));
     var skills = getSegSkills(seg);
     skills.forEach(function(sk, si){
       var row = el("div",{class:"pteamskill"+(sk.syncedWithPrev?" samebeat":"")});
       var h = el("div",{class:"pteamskillhead"});
-      var label = skillLabelFor(seg.category, sk.skill||{}) || "(skill not set yet)";
-      h.appendChild(el("span",{},["Skill "+(si+1)+": "+label]));
+      var label = skillLabelFor(sk.category, sk.skill||{}) || "(skill not set yet)";
+      h.appendChild(el("span",{},["Skill "+(si+1)+" ("+sk.category+"): "+label]));
       if(sk.syncedWithPrev) h.appendChild(el("span",{class:"pttag"},["same time as Skill "+si]));
       if(sk.notJudged) h.appendChild(el("span",{class:"pttag"},["not judged"]));
       row.appendChild(h);
@@ -2400,8 +2411,8 @@ function computeUsage(lvl){
   if(t && t.segments){
     t.segments.forEach(function(seg,i){
       getSegSkills(seg).forEach(function(sk,si){
-        var lbl = skillLabelFor(seg.category, sk.skill||{});
-        var baseWhere = "#"+(i+1)+" "+seg.category+" · Skill "+(si+1)+(lbl?" — "+lbl:"");
+        var lbl = skillLabelFor(sk.category, sk.skill||{});
+        var baseWhere = "#"+(i+1)+" "+sk.category+" · Skill "+(si+1)+(lbl?" — "+lbl:"");
         var sec = "Team Routine"+(seg.filler?" (filler)":(sk.notJudged?" (not judged)":""));
         var n = (sk.instances||[]).length;
         (sk.instances||[]).forEach(function(inst,j){
