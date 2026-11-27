@@ -287,6 +287,48 @@ table.judgetable td.jlabelcol{ width:44%; }
 .plistnum{ font-family:var(--font-mono); font-size:13px; font-weight:700; color:var(--fg-dim); min-width:22px; }
 .plistname{ font-size:18px; font-weight:700; color:var(--fg); }
 
+/* ---- Team Routine: skill cards inside a segment + floor position picker ---- */
+.skillcard{
+  background:var(--surface-2); border:1px solid var(--border); border-radius:10px;
+  padding:12px 14px; margin-top:10px; position:relative;
+}
+.skillcard .skillhead{
+  display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
+  margin-bottom:8px; font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:var(--fg-dim);
+}
+.skillcard .skilltag{
+  background:var(--accent); color:var(--accent-fg); border-radius:999px; padding:3px 10px; font-size:11px; font-weight:700;
+}
+.skillcard .skillbtns{ display:flex; gap:4px; align-items:center; flex-wrap:wrap; }
+.skillcard .skillbtns .checkline{ font-size:11.5px; color:var(--fg); }
+
+.posgridwrap{ margin:12px 0 8px; }
+.poslabel{ font-size:11px; font-weight:700; color:var(--fg-dim); text-transform:uppercase; letter-spacing:.03em; margin-bottom:6px; }
+.posgrid{ display:grid; grid-template-columns:repeat(5, 42px); grid-template-rows:repeat(5, 42px); gap:3px; width:max-content; }
+.poscell{
+  background:var(--surface); border:1px solid var(--border); border-radius:6px; color:var(--fg-dim);
+  font-family:var(--font-mono); font-size:13px; font-weight:700; cursor:pointer; padding:0;
+  display:flex; align-items:center; justify-content:center;
+}
+.poscell.empty{ background:transparent; border:none; cursor:default; }
+.poscell.outer{ border-style:dashed; border-width:1.5px; }
+.poscell.disabled{ opacity:.18; cursor:not-allowed; background:transparent; }
+.poscell.active{ background:var(--accent); color:var(--accent-fg); border-color:var(--accent); border-style:solid; }
+.posnote{ font-size:12px; color:var(--fg); margin-top:6px; }
+.posnote b{ color:var(--accent); }
+
+/* practice-view team skill rows */
+.pteamsegment{ background:var(--surface); border:2px solid var(--accent); border-radius:10px; padding:14px 16px; margin-bottom:10px; }
+.pteamsegment .ptsegtitle{ font-family:var(--font-display); font-weight:700; font-size:20px; color:var(--fg); }
+.pteamsegment .ptsegsub{ font-size:14px; color:var(--fg-dim); margin-top:2px; }
+.pteamskill{ margin-top:10px; padding:8px 10px; background:var(--surface-2); border-radius:7px; }
+.pteamskill.samebeat{ border-left:4px solid var(--accent); }
+.pteamskillhead{ display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; font-weight:700; font-size:15px; color:var(--fg); }
+.pteamskillhead .ptpos{ font-family:var(--font-mono); font-size:12px; color:var(--accent); background:var(--surface); padding:2px 8px; border-radius:999px; border:1px solid var(--accent); }
+.pteamskillhead .pttag{ font-size:11px; color:var(--accent-fg); background:var(--accent); padding:2px 8px; border-radius:999px; text-transform:uppercase; letter-spacing:.03em; }
+.pteamskillperf{ font-size:13.5px; color:var(--fg-dim); margin-top:4px; }
+
+
 [hidden]{display:none !important;}
 
 .syncbadge{
@@ -1425,9 +1467,92 @@ function instanceNames(inst){
   });
   return out;
 }
+/* ---- Floor-position picker (used inside each team-routine skill card) ----
+   5x5 visual grid. The inner 3x3 is the on-floor tic-tac-toe used by every
+   category. The 4 outer corners are additional start spots used ONLY for
+   running tumbling (an athlete can start a running pass from an outside corner
+   and travel across the floor). */
+var FLOOR_POSITIONS = [
+  {id:"outer-nw", row:0, col:0, label:"Outer NW", short:"◤", runningOnly:true},
+  {id:"outer-ne", row:0, col:4, label:"Outer NE", short:"◥", runningOnly:true},
+  {id:"grid-tl", row:1, col:1, label:"Top-Left",     short:"TL"},
+  {id:"grid-tc", row:1, col:2, label:"Top-Center",   short:"TC"},
+  {id:"grid-tr", row:1, col:3, label:"Top-Right",    short:"TR"},
+  {id:"grid-ml", row:2, col:1, label:"Middle-Left",  short:"ML"},
+  {id:"grid-mc", row:2, col:2, label:"Center",       short:"C"},
+  {id:"grid-mr", row:2, col:3, label:"Middle-Right", short:"MR"},
+  {id:"grid-bl", row:3, col:1, label:"Bottom-Left",  short:"BL"},
+  {id:"grid-bc", row:3, col:2, label:"Bottom-Center",short:"BC"},
+  {id:"grid-br", row:3, col:3, label:"Bottom-Right", short:"BR"},
+  {id:"outer-sw", row:4, col:0, label:"Outer SW", short:"◣", runningOnly:true},
+  {id:"outer-se", row:4, col:4, label:"Outer SE", short:"◢", runningOnly:true}
+];
+function positionLabel(id){
+  if(!id) return "";
+  var p = FLOOR_POSITIONS.filter(function(x){ return x.id===id; })[0];
+  return p ? p.label : id;
+}
+function positionPicker(rec, isRunning, onChange){
+  var wrap = el("div",{class:"posgridwrap"});
+  wrap.appendChild(el("div",{class:"poslabel"},["Floor position"+(isRunning?" — 3x3 grid or 4 outer corners (running start)":" — 3x3 grid")]));
+  var grid = el("div",{class:"posgrid"});
+  for(var r=0; r<5; r++){
+    for(var c=0; c<5; c++){
+      var pos = null;
+      for(var i=0;i<FLOOR_POSITIONS.length;i++){ if(FLOOR_POSITIONS[i].row===r && FLOOR_POSITIONS[i].col===c){ pos = FLOOR_POSITIONS[i]; break; } }
+      if(!pos){ grid.appendChild(el("div",{class:"poscell empty"},[])); continue; }
+      var disabled = !!(pos.runningOnly && !isRunning);
+      var isActive = rec.position === pos.id;
+      var cls = "poscell"+(isActive?" active":"")+(pos.runningOnly?" outer":"")+(disabled?" disabled":"");
+      var attrs = {type:"button", class:cls};
+      if(disabled) attrs.disabled = "disabled";
+      var cell = el("button", attrs, [pos.short]);
+      if(!disabled){
+        (function(p){
+          cell.addEventListener("click", function(){
+            rec.position = (rec.position === p.id) ? null : p.id;
+            save(); if(onChange) onChange();
+          });
+        })(pos);
+      }
+      grid.appendChild(cell);
+    }
+  }
+  wrap.appendChild(grid);
+  if(rec.position){
+    wrap.appendChild(el("div",{class:"posnote"},["Selected: ", el("b",{},[positionLabel(rec.position)])]));
+  } else {
+    wrap.appendChild(el("div",{class:"posnote"},["No floor position set yet — tap a cell above."]));
+  }
+  return wrap;
+}
+
+/* Lazy migration: an old segment stored a single skill (`seg.skill` + `seg.instances`).
+   The new model holds an ordered list of skill cards in `seg.skills`, each with its
+   own skill-picker data, performer groups, floor position, and a "same time as the
+   previous skill" marker. Wraps the old data into one skill on first access so
+   nothing is lost; the next save() persists the migrated shape. */
+function getSegSkills(seg){
+  if(!seg.skills || !seg.skills.length){
+    seg.skills = [{
+      skill: seg.skill || {},
+      instances: (seg.instances && seg.instances.length) ? seg.instances : [{}],
+      position: null,
+      syncedWithPrev: false
+    }];
+  }
+  return seg.skills;
+}
+
 function segmentPerformerGroupsText(seg){
-  var groups = (seg.instances||[]).map(instanceNames).filter(function(g){ return g.length; });
-  return groups.map(function(g){ return g.join("/"); }).join(", ");
+  var out = [];
+  getSegSkills(seg).forEach(function(sk){
+    (sk.instances||[]).forEach(function(inst){
+      var names = instanceNames(inst);
+      if(names.length) out.push(names.join("/"));
+    });
+  });
+  return out.join(", ");
 }
 function skillLabelFor(category, r){
   r = r || {};
@@ -1446,7 +1571,7 @@ function skillLabelFor(category, r){
   if(r.dismount) parts.push(r.dismount);
   return parts.filter(Boolean).join(" → ");
 }
-function teamSkillLabel(seg){ return skillLabelFor(seg.category, seg.skill||{}); }
+function teamSkillLabel(seg){ var sk = getSegSkills(seg)[0] || {}; return skillLabelFor(seg.category, sk.skill||{}); }
 function instanceRoleFields(category, inst){
   var fields = [];
   if(category==="Pyramid"){
@@ -1469,9 +1594,11 @@ function teamTally(lvl){
   (bucket.segments||[]).forEach(function(seg){
     if(seg.filler) return;
     if(tally[seg.category]){
-      var cnt = (seg.instances && seg.instances.length) || 1;
-      tally[seg.category].n += cnt;
-      if(seg.synced) tally[seg.category].synced += cnt;
+      getSegSkills(seg).forEach(function(sk){
+        var cnt = (sk.instances && sk.instances.length) || 1;
+        tally[seg.category].n += cnt;
+        if(cnt > 1) tally[seg.category].synced += cnt;
+      });
     }
   });
   return tally;
@@ -1553,12 +1680,11 @@ function viewTeam(container){
         ["FILLER — not a required element, does not count toward requirements"]));
     }
     var header = el("div",{class:"row"});
-    header.appendChild(field("Segment "+(idx+1)+" — Category", selectEl(Object.keys(TEAM_REQ[lvl]), seg.category, function(v){ seg.category=v; seg.skill={}; seg.instances=[{}]; save(); renderTeam(); })));
-    var syncLabel = el("label",{class:"checkline"});
-    var syncCb = el("input",{type:"checkbox"}); syncCb.checked = seg.synced;
-    syncCb.addEventListener("change", function(){ seg.synced = syncCb.checked; save(); renderTeam(); });
-    syncLabel.appendChild(syncCb); syncLabel.appendChild(document.createTextNode(" Synchronized"));
-    header.appendChild(el("div",{class:"field"},[el("label",{},["Synced?"]), syncLabel]));
+    header.appendChild(field("Segment "+(idx+1)+" — Category", selectEl(Object.keys(TEAM_REQ[lvl]), seg.category, function(v){
+      seg.category=v;
+      getSegSkills(seg).forEach(function(sk){ sk.skill={}; sk.instances=[{}]; sk.position=null; });
+      save(); renderTeam();
+    })));
     var fillerLabel = el("label",{class:"checkline"});
     var fillerCb = el("input",{type:"checkbox"}); fillerCb.checked = seg.filler;
     fillerCb.addEventListener("change", function(){ seg.filler = fillerCb.checked; save(); renderTeam(); });
@@ -1567,33 +1693,80 @@ function viewTeam(container){
     card.appendChild(header);
     if(seg.filler) card.appendChild(el("div",{class:"hint"},["Marked filler — gives a less experienced/newer athlete a moment in the routine. It will still print on the judges' sheet, clearly labeled, but is excluded from your requirements tally and from the SV total."]));
 
-    var inner;
-    if(seg.category==="Pyramid") inner = pyramidSkillCard(seg.skill, lvl, null, "Skill", null, true);
-    else if(seg.category==="Toss") inner = tossSkillCard(seg.skill, lvl, null, "Skill", null, true);
-    else if(seg.category==="Standing Tumbling" || seg.category==="Running Tumbling") inner = tumblePassCard(seg.skill, lvl, null, "Skill", null, true);
-    else inner = acroSkillCard(seg.skill, null, "Skill", null, true);
-    inner.style.border = "none"; inner.style.padding = "0"; inner.style.margin = "4px 0 0";
-    card.appendChild(inner);
+    var isRunning = (seg.category==="Running Tumbling");
+    var skills = getSegSkills(seg);
+    skills.forEach(function(sk, si){
+      sk.skill = sk.skill || {};
+      sk.instances = (sk.instances && sk.instances.length) ? sk.instances : [{}];
+      sk.position = sk.position || null;
+      sk.syncedWithPrev = !!sk.syncedWithPrev;
 
-    card.appendChild(el("div",{style:"font-weight:700;font-size:11.5px;margin:14px 0 6px;color:var(--fg-dim);text-transform:uppercase;letter-spacing:.03em;"},
-      ["Who's performing this — add one block per synced group (up to 10)"]));
-    seg.instances.forEach(function(inst, ii){
-      var instWrap = el("div",{style:"border-top:1px dashed var(--border); padding-top:8px; margin-top:8px;"});
-      var instHeader = el("div",{style:"display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"});
-      instHeader.appendChild(el("span",{style:"font-size:12px;font-weight:700;color:var(--fg-dim);"},["Performer group "+(ii+1)]));
-      if(seg.instances.length>1){
-        instHeader.appendChild(el("button",{class:"removebtn", type:"button", onclick:function(){ seg.instances.splice(ii,1); save(); renderTeam(); }},["Remove group"]));
+      var scard = el("div",{class:"skillcard"});
+      var hdr = el("div",{class:"skillhead"});
+      var titleWrap = el("div",{style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap;"});
+      titleWrap.appendChild(el("span",{},["Skill "+(si+1)+" of "+skills.length]));
+      if(si>0 && sk.syncedWithPrev) titleWrap.appendChild(el("span",{class:"skilltag"},["↔ at the same time as Skill "+si]));
+      hdr.appendChild(titleWrap);
+
+      var btns = el("div",{class:"skillbtns"});
+      if(si>0){
+        var syncedCb = el("label",{class:"checkline"});
+        var cb = el("input",{type:"checkbox"}); cb.checked = sk.syncedWithPrev;
+        cb.addEventListener("change", function(){ sk.syncedWithPrev = cb.checked; save(); renderTeam(); });
+        syncedCb.appendChild(cb); syncedCb.appendChild(document.createTextNode(" Same time as previous"));
+        btns.appendChild(syncedCb);
+        (function(idx){ btns.appendChild(el("button",{class:"removebtn", type:"button", onclick:function(){
+          var tmp=skills[idx-1]; skills[idx-1]=skills[idx]; skills[idx]=tmp; save(); renderTeam();
+        }},["↑"])); })(si);
       }
-      instWrap.appendChild(instHeader);
-      var instRow = el("div",{class:"row"});
-      instanceRoleFields(seg.category, inst).forEach(function(f){ instRow.appendChild(f); });
-      instWrap.appendChild(instRow);
-      card.appendChild(instWrap);
+      if(si<skills.length-1){
+        (function(idx){ btns.appendChild(el("button",{class:"removebtn", type:"button", onclick:function(){
+          var tmp=skills[idx+1]; skills[idx+1]=skills[idx]; skills[idx]=tmp; save(); renderTeam();
+        }},["↓"])); })(si);
+      }
+      if(skills.length>1){
+        (function(idx){ btns.appendChild(el("button",{class:"removebtn", type:"button", onclick:function(){
+          skills.splice(idx,1); save(); renderTeam();
+        }},["Remove skill"])); })(si);
+      }
+      hdr.appendChild(btns);
+      scard.appendChild(hdr);
+
+      var inner;
+      if(seg.category==="Pyramid") inner = pyramidSkillCard(sk.skill, lvl, null, null, null, true);
+      else if(seg.category==="Toss") inner = tossSkillCard(sk.skill, lvl, null, null, null, true);
+      else if(seg.category==="Standing Tumbling" || seg.category==="Running Tumbling") inner = tumblePassCard(sk.skill, lvl, null, null, null, true);
+      else inner = acroSkillCard(sk.skill, null, null, null, true);
+      inner.style.border = "none"; inner.style.padding = "0"; inner.style.margin = "0"; inner.style.background = "transparent";
+      scard.appendChild(inner);
+
+      scard.appendChild(positionPicker(sk, isRunning, function(){ renderTeam(); }));
+
+      scard.appendChild(el("div",{style:"font-weight:700;font-size:11px;margin:12px 0 6px;color:var(--fg-dim);text-transform:uppercase;letter-spacing:.03em;"},
+        ["Performers — add one block per synced group (up to 10)"]));
+      sk.instances.forEach(function(inst, ii){
+        var instWrap = el("div",{style:"border-top:1px dashed var(--border); padding-top:8px; margin-top:8px;"});
+        var instHeader = el("div",{style:"display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"});
+        instHeader.appendChild(el("span",{style:"font-size:12px;font-weight:700;color:var(--fg-dim);"},["Performer group "+(ii+1)]));
+        if(sk.instances.length>1){
+          (function(jj){ instHeader.appendChild(el("button",{class:"removebtn", type:"button", onclick:function(){ sk.instances.splice(jj,1); save(); renderTeam(); }},["Remove group"])); })(ii);
+        }
+        instWrap.appendChild(instHeader);
+        var instRow = el("div",{class:"row"});
+        instanceRoleFields(seg.category, inst).forEach(function(f){ instRow.appendChild(f); });
+        instWrap.appendChild(instRow);
+        scard.appendChild(instWrap);
+      });
+      if(sk.instances.length < 10){
+        scard.appendChild(el("button",{class:"ghostbtn", type:"button", onclick:function(){ sk.instances.push({}); save(); renderTeam(); }},
+          ["+ Add synced performer group ("+sk.instances.length+"/10)"]));
+      }
+      card.appendChild(scard);
     });
-    if(seg.instances.length < 10){
-      card.appendChild(el("button",{class:"ghostbtn", type:"button", onclick:function(){ seg.instances.push({}); save(); renderTeam(); }},
-        ["+ Add synced performer group ("+seg.instances.length+"/10)"]));
-    }
+    card.appendChild(el("button",{class:"ghostbtn", type:"button", style:"margin-top:10px;", onclick:function(){
+      skills.push({skill:{}, instances:[{}], position:null, syncedWithPrev:false});
+      save(); renderTeam();
+    }},["+ Add skill to this segment"]));
 
     var moveRow = el("div",{style:"display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;"});
     if(idx>0) moveRow.appendChild(el("button",{class:"removebtn", type:"button", onclick:function(){
@@ -1614,7 +1787,7 @@ function viewTeam(container){
   });
 
   var addBtn = el("button",{class:"ghostbtn", type:"button", onclick:function(){
-    bucket.segments.push({category:"Acro", synced:false, skill:{}, instances:[{}]});
+    bucket.segments.push({category:"Acro", filler:false, skills:[{skill:{}, instances:[{}], position:null, syncedWithPrev:false}]});
     save(); renderTeam();
   }},["+ Add segment"]);
   container.appendChild(addBtn);
@@ -1690,10 +1863,19 @@ function buildExportText(){
   if(t && t.segments && t.segments.length){
     lines.push("\n\nTEAM ROUTINE SEGMENTS (in order)");
     t.segments.forEach(function(seg, i){
-      var names = segmentPerformerGroupsText(seg);
-      var groupCount = (seg.instances && seg.instances.length) || 1;
-      lines.push("\n"+(i+1)+". "+seg.category+(seg.synced?" (synced × "+groupCount+")":"")+(seg.filler?" [FILLER — not judged, not counted]":"")+" — "+teamSkillLabel(seg)+" → +"+((seg.skill && seg.skill._value)||0).toFixed(2));
-      lines.push("    "+(names || "(no athletes assigned yet)"));
+      lines.push("\n"+(i+1)+". "+seg.category+(seg.filler?" [FILLER — not judged, not counted]":""));
+      getSegSkills(seg).forEach(function(sk, si){
+        var label = skillLabelFor(seg.category, sk.skill||{}) || "(skill not set)";
+        var val = ((sk.skill && sk.skill._value)||0).toFixed(2);
+        var pos = sk.position ? " @"+positionLabel(sk.position) : "";
+        var tag = sk.syncedWithPrev ? " [↔ same time as Skill "+si+"]" : "";
+        lines.push("    Skill "+(si+1)+pos+tag+": "+label+" → +"+val);
+        var perfs = (sk.instances||[]).map(function(inst,ii){
+          var names = instanceNames(inst).join(", ");
+          return (sk.instances.length>1 ? "Group "+(ii+1)+": " : "")+(names||"(unassigned)");
+        }).join(" | ");
+        if(perfs) lines.push("      "+perfs);
+      });
     });
   }
   return lines.join("\n");
@@ -1814,13 +1996,23 @@ function viewJudges(container){
   var t = getBucket(["team", lvl]);
   if(t.segments && t.segments.length){
     wrap.appendChild(sheetTitle(lvl, "TEAM ROUTINE"));
-    var rows = t.segments.map(function(seg){
-      var names = segmentPerformerGroupsText(seg);
-      var val = (seg.skill && seg.skill._value) || 0;
-      return {text: teamSkillLabel(seg) + (names?" ("+names+")":"") + (seg.filler?"  [FILLER — DO NOT JUDGE]":"  "+val.toFixed(2))};
+    var rows = [];
+    t.segments.forEach(function(seg, segIdx){
+      getSegSkills(seg).forEach(function(sk, skIdx){
+        var label = skillLabelFor(seg.category, sk.skill||{}) || "(skill)";
+        var names = (sk.instances||[]).map(instanceNames).filter(function(g){ return g.length; }).map(function(g){ return g.join("/"); }).join(", ");
+        var val = (sk.skill && sk.skill._value) || 0;
+        var pos = sk.position ? " @"+positionLabel(sk.position) : "";
+        var tag = sk.syncedWithPrev ? " ↔" : "";
+        var idx = (segIdx+1)+(getSegSkills(seg).length>1 ? "."+(skIdx+1) : "")+" "+seg.category;
+        rows.push({text: idx+": "+label+pos+tag+(names?" ("+names+")":"") + (seg.filler?"  [FILLER — DO NOT JUDGE]":"  "+val.toFixed(2))});
+      });
     });
     var catValues = {}; Object.keys(TEAM_REQ[lvl]).forEach(function(k){ catValues[k]=[]; });
-    t.segments.forEach(function(seg){ if(!seg.filler && catValues[seg.category]) catValues[seg.category].push((seg.skill&&seg.skill._value)||0); });
+    t.segments.forEach(function(seg){
+      if(seg.filler || !catValues[seg.category]) return;
+      getSegSkills(seg).forEach(function(sk){ catValues[seg.category].push((sk.skill&&sk.skill._value)||0); });
+    });
     var avgParts = [], totalSV = 0;
     Object.keys(catValues).forEach(function(k){
       var arr = catValues[k];
@@ -2037,11 +2229,28 @@ function viewPracticeTeam(container){
   var segs = tbucket.segments || [];
   if(!segs.length){
     container.appendChild(el("div",{class:"pempty"},["No team routine segments built yet."]));
+    return;
   }
   segs.forEach(function(seg, idx){
-    var groupsTxt = segmentPerformerGroupsText(seg);
-    var title = (idx+1)+". "+seg.category+(seg.synced?" — SYNCED":"")+(seg.filler?" — FILLER":"");
-    container.appendChild(practiceCard(title, teamSkillLabel(seg) || "(skill not set yet)", groupsTxt?("Performers: "+groupsTxt):""));
+    var block = el("div",{class:"pteamsegment"});
+    block.appendChild(el("div",{class:"ptsegtitle"},[(idx+1)+". "+seg.category+(seg.filler?" — FILLER":"")]));
+    var skills = getSegSkills(seg);
+    skills.forEach(function(sk, si){
+      var row = el("div",{class:"pteamskill"+(sk.syncedWithPrev?" samebeat":"")});
+      var h = el("div",{class:"pteamskillhead"});
+      var label = skillLabelFor(seg.category, sk.skill||{}) || "(skill not set yet)";
+      h.appendChild(el("span",{},["Skill "+(si+1)+": "+label]));
+      if(sk.position) h.appendChild(el("span",{class:"ptpos"},["@"+positionLabel(sk.position)]));
+      if(sk.syncedWithPrev) h.appendChild(el("span",{class:"pttag"},["same time as Skill "+si]));
+      row.appendChild(h);
+      var perfs = (sk.instances||[]).map(function(inst,ii){
+        var names = instanceNames(inst).join(", ");
+        return (sk.instances.length>1 ? "Group "+(ii+1)+": " : "")+(names||"(unassigned)");
+      }).join("   |   ");
+      row.appendChild(el("div",{class:"pteamskillperf"},[perfs || "No athletes assigned yet — set this in Edit mode"]));
+      block.appendChild(row);
+    });
+    container.appendChild(block);
   });
 }
 function viewPractice(container){
@@ -2154,16 +2363,18 @@ function computeUsage(lvl){
   var t = state.data.team && state.data.team[lvl];
   if(t && t.segments){
     t.segments.forEach(function(seg,i){
-      var lbl = teamSkillLabel(seg);
-      var where = "#"+(i+1)+" "+seg.category+(lbl?" — "+lbl:"");
-      var n = (seg.instances||[]).length;
-      (seg.instances||[]).forEach(function(inst,j){
-        var rolesHere = ["sideBase","frontBase","backBase","flyer","bottomBase","mid","catcher","athletes"];
-        rolesHere.forEach(function(k){
-          if(inst[k] && inst[k].length){
-            var pre = n>1 ? "Group "+(j+1)+" · " : "";
-            add(inst[k], "Team Routine"+(seg.filler?" (filler)":""), where, pre+(ROLE_LABELS[k]||k));
-          }
+      getSegSkills(seg).forEach(function(sk,si){
+        var lbl = skillLabelFor(seg.category, sk.skill||{});
+        var where = "#"+(i+1)+" "+seg.category+" · Skill "+(si+1)+(lbl?" — "+lbl:"")+(sk.position?" @"+positionLabel(sk.position):"");
+        var n = (sk.instances||[]).length;
+        (sk.instances||[]).forEach(function(inst,j){
+          var rolesHere = ["sideBase","frontBase","backBase","flyer","bottomBase","mid","catcher","athletes"];
+          rolesHere.forEach(function(k){
+            if(inst[k] && inst[k].length){
+              var pre = n>1 ? "Group "+(j+1)+" · " : "";
+              add(inst[k], "Team Routine"+(seg.filler?" (filler)":""), where, pre+(ROLE_LABELS[k]||k));
+            }
+          });
         });
       });
     });
