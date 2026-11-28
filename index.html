@@ -616,6 +616,34 @@ function optAvg(cat, lvl, recs){
   var sum = 0; recs.forEach(function(r){ sum += optStart(cat, lvl, r); });
   return Math.round(sum/recs.length*100)/100;
 }
+/* Team-routine start value per skill. For Acro/Pyramid: level base + bonus,
+   capped at 10.0. For Toss and Tumbling: the skill's own full value (already
+   includes any base, so no extra add). Keeps the judges-sheet math honest. */
+function teamSkillSV(sk, lvl){
+  var cat = sk.category, val = (sk.skill && sk.skill._value) || 0;
+  if(cat === "Acro" || cat === "Pyramid"){
+    var base = (TEAM_REQ[lvl] && TEAM_REQ[lvl][cat] && TEAM_REQ[lvl][cat].base) || 0;
+    return Math.min(10, Math.round((base + val) * 100) / 100);
+  }
+  return Math.round(val * 100) / 100;
+}
+/* Inline "Start value" badge for the edit UI - only drawn for Acro and Pyramid
+   (tumbling and toss already surface their own full value inside the picker). */
+function teamStartValueLine(sk, lvl){
+  var cat = sk.category;
+  if(cat !== "Acro" && cat !== "Pyramid") return null;
+  var val = (sk.skill && sk.skill._value) || 0;
+  var base = (TEAM_REQ[lvl] && TEAM_REQ[lvl][cat] && TEAM_REQ[lvl][cat].base) || 0;
+  var raw = Math.round((base + val) * 100) / 100;
+  var sv = Math.min(10, raw);
+  var note = "Level "+lvl+" "+cat+" base "+base.toFixed(1)+" + "+val.toFixed(1)+" = "+raw.toFixed(2);
+  if(raw > 10) note += " → capped at 10.00";
+  return el("div",{class:"startvalue"},[
+    el("div",{},[ el("div",{class:"sv-lbl"},["Start value"]), el("div",{class:"sv-note"},[note]) ]),
+    el("div",{class:"sv-big"},[sv.toFixed(2)])
+  ]);
+}
+
 function startValueLine(cat, lvl, rec){
   var base = (cat==="Toss") ? 0 : OPT_BASE[lvl][cat];
   var v = (rec && rec._value)||0, raw = Math.round((base+v)*100)/100, sv = optStart(cat, lvl, rec);
@@ -1781,13 +1809,28 @@ function viewTeam(container){
         ]));
       })(sk);
 
+      // Live-updating team SV badge: created after the inner card so the inner
+      // card's onUpdate can replace it in-place on every field change.
+      var svLine = null;
+      function refreshSvLine(){
+        var next = teamStartValueLine(sk, lvl);
+        if(svLine && svLine.parentNode){
+          if(next) svLine.parentNode.replaceChild(next, svLine);
+          else { svLine.parentNode.removeChild(svLine); next = null; }
+        }
+        svLine = next;
+      }
+
       var inner;
-      if(sk.category==="Pyramid") inner = pyramidSkillCard(sk.skill, lvl, null, null, null, true);
-      else if(sk.category==="Toss") inner = tossSkillCard(sk.skill, lvl, null, null, null, true);
-      else if(sk.category==="Standing Tumbling" || sk.category==="Running Tumbling") inner = tumblePassCard(sk.skill, lvl, null, null, null, true);
-      else inner = acroSkillCard(sk.skill, null, null, null, true);
+      if(sk.category==="Pyramid") inner = pyramidSkillCard(sk.skill, lvl, null, null, refreshSvLine, true);
+      else if(sk.category==="Toss") inner = tossSkillCard(sk.skill, lvl, null, null, refreshSvLine, true);
+      else if(sk.category==="Standing Tumbling" || sk.category==="Running Tumbling") inner = tumblePassCard(sk.skill, lvl, null, null, refreshSvLine, true);
+      else inner = acroSkillCard(sk.skill, null, null, refreshSvLine, true);
       inner.style.border = "none"; inner.style.padding = "0"; inner.style.margin = "0"; inner.style.background = "transparent";
       scard.appendChild(inner);
+
+      svLine = teamStartValueLine(sk, lvl);
+      if(svLine) scard.appendChild(svLine);
 
       scard.appendChild(el("div",{style:"font-weight:700;font-size:11px;margin:12px 0 6px;color:var(--fg-dim);text-transform:uppercase;letter-spacing:.03em;"},
         ["Performers — one block per group that performs the skill (each gets its own floor position)"]));
@@ -1915,7 +1958,16 @@ function buildExportText(){
       lines.push("\n"+(i+1)+". Segment"+(seg.filler?" [FILLER — not judged, not counted]":""));
       getSegSkills(seg).forEach(function(sk, si){
         var label = skillLabelFor(sk.category, sk.skill||{}) || "(skill not set)";
-        var valTxt = sk.notJudged ? "not judged" : ("+"+((sk.skill && sk.skill._value)||0).toFixed(2));
+        var sv = teamSkillSV(sk, lvl);
+        var valTxt;
+        if(sk.notJudged) valTxt = "not judged";
+        else if(sk.category === "Acro" || sk.category === "Pyramid"){
+          var base = (TEAM_REQ[lvl][sk.category] && TEAM_REQ[lvl][sk.category].base) || 0;
+          var bonus = (sk.skill && sk.skill._value) || 0;
+          valTxt = "SV "+sv.toFixed(2)+"  (base "+base.toFixed(1)+" + "+bonus.toFixed(1)+")";
+        } else {
+          valTxt = "SV "+sv.toFixed(2);
+        }
         var tag = sk.syncedWithPrev ? " [↔ same time as Skill "+si+"]" : "";
         var njTag = sk.notJudged ? " [NOT JUDGED]" : "";
         lines.push("    Skill "+(si+1)+" ("+sk.category+")"+tag+njTag+": "+label+" → "+valTxt);
@@ -2055,10 +2107,10 @@ function viewJudges(container){
           var pp = inst.position ? " @"+positionLabel(inst.position) : "";
           return nm ? (nm+pp) : (pp.trim());
         }).filter(function(x){ return x; }).join(", ");
-        var val = (sk.skill && sk.skill._value) || 0;
+        var sv = teamSkillSV(sk, lvl);
         var tag = sk.syncedWithPrev ? " ↔" : "";
         var idx = (segIdx+1)+(skArr.length>1 ? "."+(skIdx+1) : "")+" "+sk.category;
-        var score = (seg.filler || sk.notJudged) ? "  [NOT JUDGED]" : "  "+val.toFixed(2);
+        var score = (seg.filler || sk.notJudged) ? "  [NOT JUDGED]" : "  "+sv.toFixed(2);
         rows.push({text: idx+": "+label+tag+(perGroup?" ("+perGroup+")":"") + score});
       });
     });
@@ -2068,7 +2120,7 @@ function viewJudges(container){
       getSegSkills(seg).forEach(function(sk){
         if(sk.notJudged) return;
         if(!catValues[sk.category]) return;
-        catValues[sk.category].push((sk.skill&&sk.skill._value)||0);
+        catValues[sk.category].push(teamSkillSV(sk, lvl));
       });
     });
     var avgParts = [], totalSV = 0;
