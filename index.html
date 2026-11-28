@@ -1687,13 +1687,15 @@ function teamTally(lvl){
       if(sk.notJudged) return;   // visual filler at the skill level: not counted
       if(!tally[sk.category]) return;
       if(sk.category==="Standing Tumbling" || sk.category==="Running Tumbling"){
-        // Tumbling counts athletes (each athlete = one pass); athletes doing the
-        // same group together are all synced.
-        (sk.instances||[]).forEach(function(inst){
-          var tumblers = (inst.athletes||[]).length;
-          tally[sk.category].n += tumblers;
-          if(tumblers > 1) tally[sk.category].synced += tumblers;
-        });
+        // Tumbling counts athletes (each athlete = one pass). A single skill
+        // card is one moment in the routine, so every athlete inside it -- in
+        // any group -- is synced with the others when the skill has 2+ tumblers
+        // total. Groups within one tumbling skill are a floor-position split,
+        // not a time split; truly separate passes go in their own skill cards.
+        var totalInSkill = 0;
+        (sk.instances||[]).forEach(function(inst){ totalInSkill += (inst.athletes||[]).length; });
+        tally[sk.category].n += totalInSkill;
+        if(totalInSkill > 1) tally[sk.category].synced += totalInSkill;
       } else {
         // Acro / Pyramid / Toss: each performer group is one element; 2+ groups
         // doing the same skill at the same time counts as synced.
