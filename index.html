@@ -1619,9 +1619,21 @@ function teamTally(lvl){
     getSegSkills(seg).forEach(function(sk){
       if(sk.notJudged) return;   // visual filler at the skill level: not counted
       if(!tally[sk.category]) return;
-      var cnt = (sk.instances && sk.instances.length) || 1;
-      tally[sk.category].n += cnt;
-      if(cnt > 1) tally[sk.category].synced += cnt;
+      if(sk.category==="Standing Tumbling" || sk.category==="Running Tumbling"){
+        // Tumbling counts athletes (each athlete = one pass); athletes doing the
+        // same group together are all synced.
+        (sk.instances||[]).forEach(function(inst){
+          var tumblers = (inst.athletes||[]).length;
+          tally[sk.category].n += tumblers;
+          if(tumblers > 1) tally[sk.category].synced += tumblers;
+        });
+      } else {
+        // Acro / Pyramid / Toss: each performer group is one element; 2+ groups
+        // doing the same skill at the same time counts as synced.
+        var cnt = (sk.instances && sk.instances.length) || 1;
+        tally[sk.category].n += cnt;
+        if(cnt > 1) tally[sk.category].synced += cnt;
+      }
     });
   });
   return tally;
