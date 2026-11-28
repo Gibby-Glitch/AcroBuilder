@@ -461,6 +461,7 @@ function applyRemote(p){
   state.uid = Math.max(state.uid||1, p.uid||1);
   state.teamName = p.teamName || state.teamName;
   state.teamSize = p.teamSize || state.teamSize || {};
+  migrateRosterNames();
   try{ localStorage.setItem("acroScoreBuilder_v1", JSON.stringify({data:state.data, uid:state.uid, teamName:state.teamName, mode:state.mode, practiceRound:state.practiceRound, practiceSub:state.practiceSub, teamSize:state.teamSize})); }catch(e){}
   try{ renderAll(); }catch(e){}
   fbApplyingRemote = false;
@@ -586,10 +587,48 @@ function checkAccess(){
 
 
 /* ---------------- Data ---------------- */
-var ATHLETES = ["Amanda Barker","Charlee Beasley","Corabel Blancett","Angelique Butler","Nia Centeno",
-"Autumn Collatt","Eden Combs","Piper Dockrey","Emma-Kate Ellis","Olivia Garcia","Tessa Harris",
-"Zendaya Lima","Mikayla Martin","Addyson Parker","Leighton Robinson","Gabriella Sasser","Hannah Spruiell",
-"Kylie Sullivan","Anna Teply","Malia Trepinski","Isabella Trujillo","Lucy Blanco"];
+/* Master roster: every name that could appear in any saved assignment. Includes
+   legacy names so old data keeps rendering even if someone is no longer on a
+   level's team. */
+var ATHLETES = ["Addyson Parker","Amanda Barker","Angelique Butler","Anna Teply",
+"Autumn Collatt","Carmyn Haney","Charlee Beasley","Corabel Blancett","Eden Combs",
+"Emma-Kate Ellis","Gabriella Sasser","Hannah Spruiell","Isabella Moreno-Trujillo",
+"Kylie Sullivan","Leighton Robinson","Lucy Blanco","Malia Trepinski","Mikayla Martin",
+"Nia Centeno","Olivia Garcia","Piper Dockrey","Tessa Harris","Zendaya Lima"];
+
+/* Per-level teams: what shows in the athlete picker and in the Athlete-spots
+   side panel for that level. An athlete in both levels (common at a small gym)
+   appears in both. */
+var ATHLETES_BY_LEVEL = {
+  3: ["Addyson Parker","Angelique Butler","Anna Teply","Autumn Collatt","Carmyn Haney",
+      "Charlee Beasley","Corabel Blancett","Eden Combs","Emma-Kate Ellis","Gabriella Sasser",
+      "Hannah Spruiell","Isabella Moreno-Trujillo","Kylie Sullivan","Leighton Robinson",
+      "Malia Trepinski","Mikayla Martin","Nia Centeno","Olivia Garcia","Piper Dockrey",
+      "Tessa Harris","Zendaya Lima"],
+  4: ["Addyson Parker","Amanda Barker","Angelique Butler","Charlee Beasley","Corabel Blancett",
+      "Emma-Kate Ellis","Hannah Spruiell","Isabella Moreno-Trujillo","Malia Trepinski",
+      "Nia Centeno","Olivia Garcia","Tessa Harris"]
+};
+function rosterForLevel(lvl){ return ATHLETES_BY_LEVEL[lvl] || ATHLETES; }
+
+/* Lazy, one-pass migration of athlete-name strings anywhere inside state.data.
+   Called from load() and from applyRemote() on the site. Keeps saved rosters
+   aligned with the master list -- nothing is removed, only renamed. */
+var ATHLETE_RENAMES = { "Isabella Trujillo": "Isabella Moreno-Trujillo" };
+function migrateRosterNames(){
+  function walk(v){
+    if(!v) return;
+    if(Array.isArray(v)){
+      for(var i=0;i<v.length;i++){
+        if(typeof v[i]==="string" && ATHLETE_RENAMES[v[i]]) v[i] = ATHLETE_RENAMES[v[i]];
+        else walk(v[i]);
+      }
+    } else if(typeof v==="object"){
+      Object.keys(v).forEach(function(k){ walk(v[k]); });
+    }
+  }
+  if(state && state.data) walk(state.data);
+}
 
 var COMPULSORY = {
   3:{Acro:["Toe Pitch Catch Stand – Straight Ride Dismount","Lib Prep Cradle","Walk Up Tip Over Punk"],
@@ -859,7 +898,7 @@ function athletePicker(selected, onChange){
     if(!selected.length) btn.appendChild(el("span",{class:"placeholder"},["Select athlete(s)…"]));
     selected.forEach(function(name){ btn.appendChild(el("span",{class:"chip"},[name])); });
   }
-  ATHLETES.forEach(function(name){
+  rosterForLevel(state.level).forEach(function(name){
     var cb = el("input",{type:"checkbox"});
     cb.checked = selected.indexOf(name)>=0;
     cb.addEventListener("change", function(){
@@ -1319,7 +1358,7 @@ function pyramidGroupRoleBlock(rec, prefix, label){
    team's roster size for this level, divided by 2 and rounded down
    (e.g. 11 athletes → 5 tumblers), capped at a max of 6 (12+ athletes → 6). */
 function requiredTumblers(lvl){
-  var size = (state.teamSize && state.teamSize[lvl]) || ATHLETES.length;
+  var size = (state.teamSize && state.teamSize[lvl]) || rosterForLevel(lvl).length;
   return Math.min(6, Math.floor(size/2));
 }
 function tumblerGroupBlock(rec, label, required){
@@ -1354,7 +1393,7 @@ function viewCompulsory(container){
 
     if(eventName==="Tumbling"){
       state.teamSize = state.teamSize || {};
-      if(!state.teamSize[lvl]) state.teamSize[lvl] = ATHLETES.length;
+      if(!state.teamSize[lvl]) state.teamSize[lvl] = rosterForLevel(lvl).length;
       var sizeRow = el("div",{class:"row", style:"margin-bottom:10px;"});
       sizeRow.appendChild(field("Team size — Level "+lvl+" (sets required tumblers)",
         (function(){
@@ -2422,7 +2461,7 @@ var usageSort = "fewest";
 var usageExpanded = {};
 function computeUsage(lvl){
   var uses = {};
-  ATHLETES.forEach(function(n){ uses[n] = []; });
+  rosterForLevel(lvl).forEach(function(n){ uses[n] = []; });
   function add(names, sec, where, role){
     (names||[]).forEach(function(n){
       if(!uses[n]) uses[n] = [];
@@ -2556,6 +2595,7 @@ function renderAll(){
 }
 
 load();
+migrateRosterNames();
 fbInit();
 checkAccess();
 function start(){ renderAll(); }
