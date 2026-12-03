@@ -287,6 +287,53 @@ table.judgetable td.jlabelcol{ width:44%; }
 .plistnum{ font-family:var(--font-mono); font-size:13px; font-weight:700; color:var(--fg-dim); min-width:22px; }
 .plistname{ font-size:18px; font-weight:700; color:var(--fg); }
 
+/* ---- Big Sis / Little Sis pairings tab ---- */
+.pair-edit{ margin-bottom:28px; }
+.paircard{
+  background:var(--surface); border:1px solid var(--border); border-radius:10px;
+  padding:12px 14px; margin-bottom:10px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+}
+.paircard .pairno{
+  font-family:var(--font-mono); font-size:13px; font-weight:700; color:var(--fg-dim); min-width:28px;
+}
+.paircard .pairside{ flex:1 1 200px; min-width:150px; }
+.paircard .pairlabel{
+  font-size:11px; font-weight:700; color:var(--accent); text-transform:uppercase;
+  letter-spacing:.04em; margin-bottom:4px;
+}
+.paircard .pairarrow{ font-size:20px; color:var(--accent); flex:0 0 auto; }
+.pair-unpaired{
+  background:var(--surface-2); border:1px dashed var(--border); border-radius:10px;
+  padding:12px 14px; margin-top:16px;
+}
+.pair-unpaired h3{ font-size:14px; margin-bottom:8px; }
+.pair-unpaired .chip{
+  background:var(--surface); color:var(--fg); border:1px solid var(--border);
+  margin:3px; display:inline-block;
+}
+.pair-controls{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+
+/* Printable pairing sheet */
+.pairprint{
+  background:#ffffff; color:#141a16; border-radius:12px; padding:22px 26px;
+  border:1px solid var(--border); margin-bottom:14px;
+}
+.pairprint h2{ text-align:center; font-size:22px; margin-bottom:4px; color:#141a16; }
+.pairprint .pairprintsub{ text-align:center; font-size:12px; color:#555; margin-bottom:18px; }
+.pairprint table{ width:100%; border-collapse:collapse; }
+.pairprint th{
+  text-align:left; padding:10px 12px; border-bottom:2px solid #141a16;
+  font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:#141a16;
+}
+.pairprint td{ padding:11px 12px; border-bottom:1px solid #999; font-size:15px; color:#141a16; }
+.pairprint td.num{ font-family:var(--font-mono); color:#666; width:32px; }
+.pairprint .pairempty{ text-align:center; color:#666; padding:30px; font-style:italic; }
+@media print{
+  .pair-edit,.pair-unpaired{ display:none !important; }
+  .pairprint{ border:none; padding:0; }
+  .pairprint, .pairprint *{ color:#141a16 !important; }
+}
+
 /* ---- Team Routine: skill cards inside a segment + floor position picker ---- */
 .skillcard{
   background:var(--surface-2); border:1px solid var(--border); border-radius:10px;
@@ -591,7 +638,7 @@ function checkAccess(){
    legacy names so old data keeps rendering even if someone is no longer on a
    level's team. */
 var ATHLETES = ["Addyson Parker","Amanda Barker","Angelique Butler","Anna Teply",
-"Autumn Collatt","Carmyn Haney","Charlee Beasley","Corabel Blancett","Eden Combs",
+"Autumn Collatt","Charlee Beasley","Corabel Blancett","Eden Combs",
 "Emma-Kate Ellis","Gabriella Sasser","Hannah Spruiell","Isabella Moreno-Trujillo",
 "Kylie Sullivan","Leighton Robinson","Lucy Blanco","Malia Trepinski","Mikayla Martin",
 "Nia Centeno","Olivia Garcia","Piper Dockrey","Tessa Harris","Zendaya Lima"];
@@ -600,11 +647,11 @@ var ATHLETES = ["Addyson Parker","Amanda Barker","Angelique Butler","Anna Teply"
    side panel for that level. An athlete in both levels (common at a small gym)
    appears in both. */
 var ATHLETES_BY_LEVEL = {
-  3: ["Addyson Parker","Angelique Butler","Anna Teply","Autumn Collatt","Carmyn Haney",
-      "Charlee Beasley","Corabel Blancett","Eden Combs","Emma-Kate Ellis","Gabriella Sasser",
-      "Hannah Spruiell","Isabella Moreno-Trujillo","Kylie Sullivan","Leighton Robinson",
-      "Malia Trepinski","Mikayla Martin","Nia Centeno","Olivia Garcia","Piper Dockrey",
-      "Tessa Harris","Zendaya Lima"],
+  3: ["Addyson Parker","Angelique Butler","Anna Teply","Autumn Collatt",
+      "Charlee Beasley","Corabel Blancett","Eden Combs","Emma-Kate Ellis",
+      "Gabriella Sasser","Hannah Spruiell","Isabella Moreno-Trujillo","Kylie Sullivan",
+      "Leighton Robinson","Malia Trepinski","Mikayla Martin","Nia Centeno","Olivia Garcia",
+      "Piper Dockrey","Tessa Harris","Zendaya Lima"],
   4: ["Addyson Parker","Amanda Barker","Angelique Butler","Charlee Beasley","Corabel Blancett",
       "Emma-Kate Ellis","Hannah Spruiell","Isabella Moreno-Trujillo","Malia Trepinski",
       "Nia Centeno","Olivia Garcia","Tessa Harris"]
@@ -1927,6 +1974,115 @@ function viewTeam(container){
   save();
 }
 
+/* ---------------- Big Sis / Little Sis pairings ---------------- */
+function viewPairs(container){
+  state.data.pairs = state.data.pairs || [];
+  var pairs = state.data.pairs;
+
+  container.appendChild(el("div",{class:"sectiontitle"},[
+    el("span",{},["Big Sis / Little Sis Pairings"]),
+    el("span",{class:"req"},[String(pairs.length)+" pair"+(pairs.length===1?"":"s")])
+  ]));
+  container.appendChild(el("div",{class:"hint"},[
+    "Match athletes into Big Sis / Little Sis pairs for the Christmas party. The whole roster shows in every picker so you can mix levels. Use the Print / Save as PDF button at the bottom to hand the list out."
+  ]));
+
+  var editBox = el("div",{class:"pair-edit"});
+
+  // Figure out who is already in a pair so dropdowns can hide them
+  var takenNow = {};
+  pairs.forEach(function(p){
+    if(p.big) takenNow[p.big] = true;
+    if(p.little) takenNow[p.little] = true;
+  });
+  function optsFor(currentValue){
+    var out = [["", "— Select an athlete —"]];
+    ATHLETES.forEach(function(n){
+      if(!takenNow[n] || n === currentValue) out.push([n, n]);
+    });
+    return out;
+  }
+
+  pairs.forEach(function(pair, idx){
+    if(!pair.id) pair.id = nid();
+    var card = el("div",{class:"paircard"});
+    card.appendChild(el("span",{class:"pairno"},["#"+(idx+1)]));
+
+    var leftSide = el("div",{class:"pairside"});
+    leftSide.appendChild(el("div",{class:"pairlabel"},["Big Sis"]));
+    leftSide.appendChild(selectEl(optsFor(pair.big||""), pair.big||"", function(v){ pair.big = v; save(); renderAll(); }));
+    card.appendChild(leftSide);
+
+    card.appendChild(el("span",{class:"pairarrow"},["↔"]));
+
+    var rightSide = el("div",{class:"pairside"});
+    rightSide.appendChild(el("div",{class:"pairlabel"},["Little Sis"]));
+    rightSide.appendChild(selectEl(optsFor(pair.little||""), pair.little||"", function(v){ pair.little = v; save(); renderAll(); }));
+    card.appendChild(rightSide);
+
+    (function(i){
+      card.appendChild(el("button",{class:"removebtn", type:"button", onclick:function(){
+        pairs.splice(i,1); save(); renderAll();
+      }},["Remove"]));
+    })(idx);
+
+    editBox.appendChild(card);
+  });
+
+  // Add/clear controls
+  var controls = el("div",{class:"pair-controls"});
+  controls.appendChild(el("button",{class:"ghostbtn", type:"button", onclick:function(){
+    pairs.push({id: nid(), big:"", little:""}); save(); renderAll();
+  }},["+ Add pair"]));
+  if(pairs.length){
+    controls.appendChild(el("button",{class:"ghostbtn", type:"button", style:"flex:0 1 auto;", onclick:function(){
+      if(confirmLike("Clear all pairings? This cannot be undone.")) {
+        state.data.pairs = []; save(); renderAll();
+      }
+    }},["Clear all pairings"]));
+  }
+  editBox.appendChild(controls);
+
+  // Unpaired athletes
+  var unpaired = ATHLETES.filter(function(n){ return !takenNow[n]; });
+  if(unpaired.length){
+    var box = el("div",{class:"pair-unpaired"});
+    box.appendChild(el("h3",{},["Unpaired athletes ("+unpaired.length+")"]));
+    unpaired.forEach(function(n){ box.appendChild(el("span",{class:"chip"},[n])); });
+    editBox.appendChild(box);
+  }
+
+  container.appendChild(editBox);
+
+  // Printable sheet (always visible so the user sees what will print)
+  var printBox = el("div",{class:"pairprint"});
+  printBox.appendChild(el("h2",{},[(state.teamName||"Team")+" — Big Sis / Little Sis"]));
+  printBox.appendChild(el("div",{class:"pairprintsub"},["Christmas Party Pairings"]));
+
+  if(pairs.length){
+    var table = el("table");
+    table.appendChild(el("tr",{},[
+      el("th",{},["#"]), el("th",{},["Big Sis"]), el("th",{},["Little Sis"])
+    ]));
+    pairs.forEach(function(p, i){
+      table.appendChild(el("tr",{},[
+        el("td",{class:"num"},[(i+1)+"."]),
+        el("td",{},[p.big || "(unassigned)"]),
+        el("td",{},[p.little || "(unassigned)"])
+      ]));
+    });
+    printBox.appendChild(table);
+  } else {
+    printBox.appendChild(el("div",{class:"pairempty"},["No pairings yet — add some above."]));
+  }
+  container.appendChild(printBox);
+
+  container.appendChild(el("button",{class:"printbtn", type:"button", onclick:function(){ window.print(); }},
+    ["Print / Save as PDF"]));
+}
+// confirm() is suppressed in the artifact sandbox; fall back to a simple truthy default when it fails.
+function confirmLike(msg){ try{ return window.confirm(msg); }catch(e){ return true; } }
+
 /* ---------------- Export ---------------- */
 function skillDesc(r){
   if(r.custom) return "CUSTOM: "+(r.customName||"(unnamed)");
@@ -2436,7 +2592,7 @@ function renderNav(){
   var roundTabs = document.getElementById("roundTabs");
   roundTabs.innerHTML = "";
   if(state.mode==="edit"){
-    [["compulsory","Compulsory"],["optional","Optional"],["team","Team Routine"],["export","My Export"],["judges","Judges"]].forEach(function(r){
+    [["compulsory","Compulsory"],["optional","Optional"],["team","Team Routine"],["pairs","Big/Little Sis"],["export","My Export"],["judges","Judges"]].forEach(function(r){
       var t = el("button",{class:"tab"+(state.round===r[0]?" active":""), type:"button", onclick:function(){ state.round=r[0]; renderAll(); }},[r[1]]);
       roundTabs.appendChild(t);
     });
@@ -2590,6 +2746,7 @@ function renderAll(){
   else if(state.round==="compulsory") viewCompulsory(app);
   else if(state.round==="optional") viewOptional(app);
   else if(state.round==="team") viewTeam(app);
+  else if(state.round==="pairs") viewPairs(app);
   else if(state.round==="judges") viewJudges(app);
   else viewExport(app);
   renderUsage();
