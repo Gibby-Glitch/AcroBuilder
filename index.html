@@ -1974,6 +1974,16 @@ function viewTeam(container){
   save();
 }
 
+/* Fisher-Yates in-place-safe shuffle, returns a new array. */
+function shuffleArray(arr){
+  var a = arr.slice();
+  for(var i = a.length - 1; i > 0; i--){
+    var j = Math.floor(Math.random() * (i + 1));
+    var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+  }
+  return a;
+}
+
 /* ---------------- Big Sis / Little Sis pairings ---------------- */
 function viewPairs(container){
   state.data.pairs = state.data.pairs || [];
@@ -2034,6 +2044,33 @@ function viewPairs(container){
   controls.appendChild(el("button",{class:"ghostbtn", type:"button", onclick:function(){
     pairs.push({id: nid(), big:"", little:""}); save(); renderAll();
   }},["+ Add pair"]));
+  // Randomize all: wipe what's there and rebuild from a full shuffle of the roster.
+  controls.appendChild(el("button",{class:"ghostbtn", type:"button", onclick:function(){
+    if(pairs.length && !confirmLike("Replace the current pairings with a brand-new random shuffle?")) return;
+    var shuffled = shuffleArray(ATHLETES);
+    var newPairs = [];
+    for(var i = 0; i < shuffled.length; i += 2){
+      newPairs.push({id: nid(), big: shuffled[i], little: shuffled[i+1] || ""});
+    }
+    state.data.pairs = newPairs;
+    save(); renderAll();
+  }},["🎲 Randomize all"]));
+  // Randomize unpaired: keep whatever the user already set, fill in only the gaps.
+  controls.appendChild(el("button",{class:"ghostbtn", type:"button", onclick:function(){
+    var taken = {};
+    pairs.forEach(function(p){ if(p.big) taken[p.big] = true; if(p.little) taken[p.little] = true; });
+    var pool = shuffleArray(ATHLETES.filter(function(n){ return !taken[n]; }));
+    // First pass: fill empty Big-Sis / Little-Sis slots in existing pairs.
+    pairs.forEach(function(p){
+      if(!p.big && pool.length) p.big = pool.shift();
+      if(!p.little && pool.length) p.little = pool.shift();
+    });
+    // Second pass: create fresh pairs for anyone still unpaired.
+    while(pool.length){
+      pairs.push({id: nid(), big: pool.shift(), little: pool.shift() || ""});
+    }
+    save(); renderAll();
+  }},["🎲 Randomize unpaired"]));
   if(pairs.length){
     controls.appendChild(el("button",{class:"ghostbtn", type:"button", style:"flex:0 1 auto;", onclick:function(){
       if(confirmLike("Clear all pairings? This cannot be undone.")) {
