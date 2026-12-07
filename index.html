@@ -462,6 +462,53 @@ table.judgetable td.jlabelcol{ width:44%; }
 .pteamskillhead .pttag{ font-size:11px; color:var(--accent-fg); background:var(--accent); padding:2px 8px; border-radius:999px; text-transform:uppercase; letter-spacing:.03em; }
 .pteamskillperf{ font-size:13.5px; color:var(--fg-dim); margin-top:4px; }
 
+/* ---- Team Routine practice print block (hidden on screen, visible in print) ---- */
+.pt-print{ display:none; }
+.pt-print-btnrow{ margin:14px 0; }
+@media print{
+  /* show the print block, hide the live practice UI chrome */
+  .pt-print{ display:block !important; background:#fff !important; color:#141a16 !important; padding:0; }
+  .pt-print, .pt-print *{ color:#141a16 !important; }
+  .pteamsegment, .psectitle, .psection, .pt-print-btnrow, .pcard, .pgroup,
+  .plist, .plistitem, .proleflat, .prolerow, .pgroupgrid, .pteamskill{ display:none !important; }
+  body{ background:#fff !important; }
+}
+.pt-print h1{ text-align:center; font-size:22px; margin:0 0 6px; }
+.pt-print .pt-sub{ text-align:center; font-size:13px; color:#555; margin-bottom:18px; font-style:italic; }
+.pt-print .pt-levelhead{
+  font-size:16px; font-weight:800; text-transform:uppercase; letter-spacing:.09em;
+  border-bottom:3px solid #141a16; padding-bottom:6px; margin:18px 0 12px;
+  background:#f0f0f0; padding:8px 12px; -webkit-print-color-adjust:exact; print-color-adjust:exact;
+}
+.pt-print .pt-pagebreak{ page-break-after:always; height:0; }
+.pt-print .pt-segment{
+  border:1.5px solid #141a16; border-radius:6px; padding:9px 12px 6px; margin-bottom:9px;
+  page-break-inside:avoid;
+}
+.pt-print .pt-segtitle{
+  font-weight:800; font-size:14.5px; margin-bottom:6px; padding-bottom:4px;
+  border-bottom:1px solid #999;
+}
+.pt-print .pt-segtitle .pt-fillertag{
+  background:#d4a010; color:#fff; padding:2px 7px; border-radius:4px;
+  font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; margin-left:8px;
+  -webkit-print-color-adjust:exact; print-color-adjust:exact;
+}
+.pt-print .pt-skill{ padding:4px 8px 4px 10px; margin:4px 0; }
+.pt-print .pt-skill.pt-samebeat{ border-left:3px solid #1e5631; background:#f3f7f3; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+.pt-print .pt-skhead{ font-size:13.5px; font-weight:700; }
+.pt-print .pt-skhead .pt-cat{ color:#1e5631; font-weight:800; }
+.pt-print .pt-sktag{
+  display:inline-block; background:#1e5631; color:#fff; font-size:10px; font-weight:700;
+  text-transform:uppercase; letter-spacing:.05em; padding:2px 6px; border-radius:4px; margin-left:6px;
+  -webkit-print-color-adjust:exact; print-color-adjust:exact;
+}
+.pt-print .pt-sktag.pt-nj{ background:#b1473f; }
+.pt-print .pt-perf{ font-size:12.5px; color:#333; margin:2px 0 2px 12px; line-height:1.4; }
+.pt-print .pt-perf .pt-pgroup{ font-weight:700; }
+.pt-print .pt-perf .pt-ppos{ color:#1e5631; font-weight:700; }
+.pt-print .pt-empty{ font-style:italic; color:#666; padding:8px 12px; }
+
 
 [hidden]{display:none !important;}
 
@@ -3017,12 +3064,71 @@ function viewPracticeOptionalSub(container, cat){
     });
   }
 }
+/* Build the printable Team Routine for one level into `parent`. Reads
+   state.data.team[lvl] directly, so it works for any level regardless of
+   state.level. Used by the Print-both-levels block in the practice view. */
+function buildTeamPracticePrintLevel(parent, lvl){
+  parent.appendChild(el("div",{class:"pt-levelhead"},["Level "+lvl+" Team Routine"]));
+  var tbucket = (state.data.team && state.data.team[lvl]) || {};
+  var segs = tbucket.segments || [];
+  if(!segs.length){
+    parent.appendChild(el("div",{class:"pt-empty"},["No team routine segments built yet."]));
+    return;
+  }
+  segs.forEach(function(seg, idx){
+    var segBox = el("div",{class:"pt-segment"});
+    var title = el("div",{class:"pt-segtitle"},["Segment "+(idx+1)]);
+    if(seg.filler) title.appendChild(el("span",{class:"pt-fillertag"},["Filler"]));
+    segBox.appendChild(title);
+    getSegSkills(seg).forEach(function(sk, si){
+      var skBox = el("div",{class:"pt-skill"+(sk.syncedWithPrev?" pt-samebeat":"")});
+      var label = skillLabelFor(sk.category, sk.skill||{}) || "(skill not set yet)";
+      var head = el("div",{class:"pt-skhead"},[
+        "Skill "+(si+1)+" (", el("span",{class:"pt-cat"},[sk.category]), "): "+label
+      ]);
+      if(sk.syncedWithPrev) head.appendChild(el("span",{class:"pt-sktag"},["↔ same time as Skill "+si]));
+      if(sk.notJudged) head.appendChild(el("span",{class:"pt-sktag pt-nj"},["Not judged"]));
+      skBox.appendChild(head);
+      var instances = sk.instances || [];
+      var anyNames = false;
+      instances.forEach(function(inst, ii){
+        var names = instanceNames(inst).join(", ");
+        if(!names) return;
+        anyNames = true;
+        var gLbl = instances.length > 1 ? ("Group "+(ii+1)) : "Performers";
+        var line = el("div",{class:"pt-perf"},[el("span",{class:"pt-pgroup"},[gLbl])]);
+        if(inst.position) line.appendChild(el("span",{class:"pt-ppos"},[" @"+positionLabel(inst.position)]));
+        line.appendChild(document.createTextNode(": "+names));
+        skBox.appendChild(line);
+      });
+      if(!anyNames) skBox.appendChild(el("div",{class:"pt-perf"},["(no athletes assigned yet)"]));
+      segBox.appendChild(skBox);
+    });
+    parent.appendChild(segBox);
+  });
+}
+
 function viewPracticeTeam(container){
   var lvl = state.level;
+  // Print button at the top - opens the browser print dialog with both levels.
+  var btnRow = el("div",{class:"pt-print-btnrow"});
+  btnRow.appendChild(el("button",{class:"printbtn", type:"button", onclick:function(){ window.print(); }},
+    ["🖨 Print both levels as PDF"]));
+  container.appendChild(btnRow);
+
+  // Print-only block: hidden on screen, shown in print. Covers BOTH levels on one document.
+  var printBlock = el("div",{class:"pt-print"});
+  printBlock.appendChild(el("h1",{},[(state.teamName||"Team") + " — Team Routine"]));
+  printBlock.appendChild(el("div",{class:"pt-sub"},["Practice reference — Level 3 and Level 4"]));
+  buildTeamPracticePrintLevel(printBlock, 3);
+  printBlock.appendChild(el("div",{class:"pt-pagebreak"}));
+  buildTeamPracticePrintLevel(printBlock, 4);
+  container.appendChild(printBlock);
+
   var tbucket = getBucket(["team", lvl]);
   var segs = tbucket.segments || [];
   if(!segs.length){
-    container.appendChild(el("div",{class:"pempty"},["No team routine segments built yet."]));
+    container.appendChild(el("div",{class:"pempty"},["No team routine segments built yet (Level "+lvl+")."]));
     return;
   }
   segs.forEach(function(seg, idx){
