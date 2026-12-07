@@ -470,7 +470,8 @@ table.judgetable td.jlabelcol{ width:44%; }
   .pt-print{ display:block !important; background:#fff !important; color:#141a16 !important; padding:0; }
   .pt-print, .pt-print *{ color:#141a16 !important; }
   .pteamsegment, .psectitle, .psection, .pt-print-btnrow, .pcard, .pgroup,
-  .plist, .plistitem, .proleflat, .prolerow, .pgroupgrid, .pteamskill{ display:none !important; }
+  .plist, .plistitem, .proleflat, .prolerow, .pgroupgrid, .pteamskill,
+  .subrow, .pempty{ display:none !important; }
   body{ background:#fff !important; }
 }
 .pt-print h1{ text-align:center; font-size:22px; margin:0 0 6px; }
@@ -508,6 +509,26 @@ table.judgetable td.jlabelcol{ width:44%; }
 .pt-print .pt-perf .pt-pgroup{ font-weight:700; }
 .pt-print .pt-perf .pt-ppos{ color:#1e5631; font-weight:700; }
 .pt-print .pt-empty{ font-style:italic; color:#666; padding:8px 12px; }
+.pt-print .pt-eventhead{
+  font-size:13.5px; font-weight:800; text-transform:uppercase; letter-spacing:.07em;
+  background:#e7eee7; color:#1e5631; padding:5px 10px; border-radius:4px;
+  margin:12px 0 7px;
+  -webkit-print-color-adjust:exact; print-color-adjust:exact;
+}
+.pt-print .pt-skillname{
+  font-weight:700; font-size:13.5px; margin:4px 0 2px;
+}
+.pt-print .pt-grouprow{
+  display:grid; grid-template-columns:70px 1fr; gap:3px 10px; margin:1px 0 1px 12px;
+  font-size:12.5px;
+}
+.pt-print .pt-grouprow .pt-grolbl{ color:#666; font-weight:700; font-size:11px; letter-spacing:.04em; text-transform:uppercase; }
+.pt-print .pt-grpheader{ font-weight:700; font-size:12px; color:#1e5631; margin:4px 0 2px; }
+.pt-print .pt-tumbstatus{ font-family:ui-monospace,monospace; font-size:11.5px; color:#333; margin-left:12px; }
+.pt-print .pt-opt-element{
+  border:1px solid #666; border-radius:4px; padding:6px 10px; margin-bottom:6px;
+  page-break-inside:avoid;
+}
 
 
 [hidden]{display:none !important;}
@@ -3064,6 +3085,186 @@ function viewPracticeOptionalSub(container, cat){
     });
   }
 }
+/* Collect the names assigned to a role list, as "Name1, Name2". */
+function _namesList(arr){
+  return (arr && arr.length) ? arr.join(", ") : "";
+}
+
+/* One compulsory skill (Acro/Toss/Pyramid/Tumbling) rendered for print,
+   showing Group 1 + Group 2 with their role rows. */
+function _printCompulsorySkill(parent, lvl, eventName, skillName, rec){
+  var box = el("div",{class:"pt-skill"});
+  box.appendChild(el("div",{class:"pt-skillname"},[skillName]));
+  rec = rec || {};
+  if(eventName === "Tumbling"){
+    var required = requiredTumblers(lvl);
+    var names = rec.tumblers || [];
+    box.appendChild(el("div",{class:"pt-tumbstatus"},[names.length+"/"+required+" tumblers: "+ (names.join(", ") || "(none assigned yet)")]));
+  } else if(eventName === "Pyramid"){
+    [["g1","PYRAMID 1"],["g2","PYRAMID 2"]].forEach(function(gp){
+      var gKey = gp[0], gLabel = gp[1];
+      var rows = [
+        ["Bottom", rec[gKey+"BottomBase"]], ["Mid", rec[gKey+"Mid"]], ["Flyer", rec[gKey+"Flyer"]],
+        ["Front", rec[gKey+"FrontBase"]], ["Back", rec[gKey+"BackBase"]], ["Side", rec[gKey+"SideBase"]],
+        ["Catcher", rec[gKey+"Catcher"]]
+      ].filter(function(r){ return r[1] && r[1].length; });
+      if(!rows.length) return;
+      box.appendChild(el("div",{class:"pt-grpheader"},[gLabel]));
+      rows.forEach(function(r){
+        box.appendChild(el("div",{class:"pt-grouprow"},[
+          el("div",{class:"pt-grolbl"},[r[0]]), el("div",{},[_namesList(r[1])])
+        ]));
+      });
+    });
+  } else {
+    // Acro / Toss - Side / Front / Back / Flyer per group
+    [["g1","GROUP 1"],["g2","GROUP 2"]].forEach(function(gp){
+      var gKey = gp[0], gLabel = gp[1];
+      var rows = [
+        ["Side",  rec[gKey+"SideBase"]], ["Front", rec[gKey+"FrontBase"]],
+        ["Back",  rec[gKey+"BackBase"]], ["Flyer", rec[gKey+"Flyer"]]
+      ].filter(function(r){ return r[1] && r[1].length; });
+      if(!rows.length) return;
+      box.appendChild(el("div",{class:"pt-grpheader"},[gLabel]));
+      rows.forEach(function(r){
+        box.appendChild(el("div",{class:"pt-grouprow"},[
+          el("div",{class:"pt-grolbl"},[r[0]]), el("div",{},[_namesList(r[1])])
+        ]));
+      });
+    });
+  }
+  parent.appendChild(box);
+}
+
+/* All four compulsory events for one level. */
+function buildCompulsoryPracticePrintLevel(parent, lvl){
+  parent.appendChild(el("div",{class:"pt-levelhead"},["Level "+lvl+" Compulsory"]));
+  var cbucket = (state.data.compulsory && state.data.compulsory[lvl]) || {};
+  if(!COMPULSORY[lvl]){
+    parent.appendChild(el("div",{class:"pt-empty"},["No compulsory data for Level "+lvl+"."]));
+    return;
+  }
+  Object.keys(COMPULSORY[lvl]).forEach(function(eventName){
+    var skillNames = COMPULSORY[lvl][eventName] || [];
+    var evB = cbucket[eventName] || {};
+    var order = (Array.isArray(evB.order) && evB.order.length===skillNames.length)
+      ? evB.order : skillNames.map(function(_,i){ return i; });
+    parent.appendChild(el("div",{class:"pt-eventhead"},[eventName+" — Compulsory"]));
+    var sectionBox = el("div",{class:"pt-segment"});
+    order.forEach(function(origIdx){
+      var skName = skillNames[origIdx];
+      var rec = evB["s"+origIdx] || {};
+      _printCompulsorySkill(sectionBox, lvl, eventName, skName, rec);
+    });
+    parent.appendChild(sectionBox);
+  });
+}
+
+/* One optional element (Acro / Pyramid / Toss / Tumbling) rendered for print. */
+function _printOptionalElement(parent, cat, title, rec, extra){
+  var box = el("div",{class:"pt-opt-element"});
+  var sub = extra ? (title + " — " + extra) : title;
+  box.appendChild(el("div",{class:"pt-skillname"},[sub]));
+  rec = rec || {};
+  if(cat === "Acro" || cat === "Toss"){
+    var pairs = [["Side","sideBase"],["Front","frontBase"],["Back","backBase"],["Flyer","flyer"]];
+    pairs.forEach(function(p){
+      var names = rec[p[1]] || [];
+      if(!names.length) return;
+      box.appendChild(el("div",{class:"pt-grouprow"},[
+        el("div",{class:"pt-grolbl"},[p[0]]), el("div",{},[_namesList(names)])
+      ]));
+    });
+  } else if(cat === "Pyramid"){
+    [["Bottom","bottomBase"],["Mid","mid"],["Flyer","flyer"],["Front","frontBase"],["Back","backBase"],["Side","sideBase"],["Catcher","catcher"]].forEach(function(p){
+      var names = rec[p[1]] || [];
+      if(!names.length) return;
+      box.appendChild(el("div",{class:"pt-grouprow"},[
+        el("div",{class:"pt-grolbl"},[p[0]]), el("div",{},[_namesList(names)])
+      ]));
+    });
+  } else if(cat === "Tumbling"){
+    var names = rec.athletes || [];
+    box.appendChild(el("div",{class:"pt-grouprow"},[
+      el("div",{class:"pt-grolbl"},["Athletes"]),
+      el("div",{},[_namesList(names) || "(not assigned)"])
+    ]));
+  }
+  parent.appendChild(box);
+}
+
+function buildOptionalPracticePrintLevel(parent, lvl){
+  parent.appendChild(el("div",{class:"pt-levelhead"},["Level "+lvl+" Optional"]));
+  var obucket = (state.data.optional && state.data.optional[lvl]) || {};
+
+  // Acro elements
+  parent.appendChild(el("div",{class:"pt-eventhead"},["Acro — Optional"]));
+  var acro = obucket.acro || [];
+  if(!acro.length){
+    parent.appendChild(el("div",{class:"pt-empty"},["No acro elements set yet."]));
+  } else {
+    acro.forEach(function(r,i){
+      var sub = skillDesc(r) || [r.entry, r.top, r.dismount].filter(Boolean).join(" → ") || "(not set yet)";
+      _printOptionalElement(parent, "Acro", "Element "+(i+1), r, sub);
+    });
+  }
+
+  // Pyramid elements
+  parent.appendChild(el("div",{class:"pt-eventhead"},["Pyramid — Optional"]));
+  var pyr = obucket.pyramid || [];
+  if(!pyr.length){
+    parent.appendChild(el("div",{class:"pt-empty"},["No pyramid elements set yet."]));
+  } else {
+    pyr.forEach(function(r,i){
+      var sub = skillDesc(r) || r.skill || "(not set yet)";
+      _printOptionalElement(parent, "Pyramid", "Pyramid "+(i+1), r, sub);
+    });
+  }
+
+  // Toss
+  parent.appendChild(el("div",{class:"pt-eventhead"},["Toss — Optional"]));
+  var toss = obucket.toss || {};
+  if(toss.synced){
+    var sub = skillDesc(toss.synced) || toss.synced.skill || "(not set yet)";
+    var groups = tossGroups(toss.synced, 2);
+    var box = el("div",{class:"pt-opt-element"});
+    box.appendChild(el("div",{class:"pt-skillname"},["Synced Toss — "+sub+"  ("+groups.length+" groups)"]));
+    groups.forEach(function(g, gi){
+      var hasAny = ["sideBase","frontBase","backBase","flyer"].some(function(k){ return g[k] && g[k].length; });
+      if(!hasAny) return;
+      box.appendChild(el("div",{class:"pt-grpheader"},["GROUP "+(gi+1)]));
+      [["Side","sideBase"],["Front","frontBase"],["Back","backBase"],["Flyer","flyer"]].forEach(function(p){
+        var nm = g[p[1]] || [];
+        if(!nm.length) return;
+        box.appendChild(el("div",{class:"pt-grouprow"},[
+          el("div",{class:"pt-grolbl"},[p[0]]), el("div",{},[_namesList(nm)])
+        ]));
+      });
+    });
+    parent.appendChild(box);
+  }
+  if(toss.solo){
+    var subS = skillDesc(toss.solo) || toss.solo.skill || "(not set yet)";
+    _printOptionalElement(parent, "Toss", "Solo Toss", toss.solo, subS);
+  }
+
+  // Tumbling passes
+  parent.appendChild(el("div",{class:"pt-eventhead"},["Tumbling — Optional"]));
+  var tum = obucket.tumbling || [];
+  if(!tum.length){
+    parent.appendChild(el("div",{class:"pt-empty"},["No tumbling passes set yet."]));
+  } else {
+    var req = TUMBLE_OPT[lvl] || {};
+    var labels = [];
+    for(var si=1; si<=(req.solo||0); si++) labels.push("Solo Pass "+si);
+    labels.push("Duo Pass","Trio Pass","Quad Pass");
+    tum.forEach(function(r,i){
+      var sub = skillDesc(r) || skillLabelFor("Tumbling", r) || "(not set yet)";
+      _printOptionalElement(parent, "Tumbling", labels[i] || ("Pass "+(i+1)), r, sub);
+    });
+  }
+}
+
 /* Build the printable Team Routine for one level into `parent`. Reads
    state.data.team[lvl] directly, so it works for any level regardless of
    state.level. Used by the Print-both-levels block in the practice view. */
@@ -3159,10 +3360,32 @@ function viewPractice(container){
   container.appendChild(el("div",{class:"psectitle"},["LEVEL "+lvl+" — PRACTICE REFERENCE"+(state.teamName?" · "+state.teamName:"")]));
 
   if(state.practiceRound==="compulsory"){
+    var cBtnRow = el("div",{class:"pt-print-btnrow"});
+    cBtnRow.appendChild(el("button",{class:"printbtn", type:"button", onclick:function(){ window.print(); }},
+      ["🖨 Print all compulsory events, both levels"]));
+    container.appendChild(cBtnRow);
+    var cPrint = el("div",{class:"pt-print"});
+    cPrint.appendChild(el("h1",{},[(state.teamName||"Team") + " — Compulsory Practice"]));
+    cPrint.appendChild(el("div",{class:"pt-sub"},["Who does what in each compulsory skill — Level 3 and Level 4"]));
+    buildCompulsoryPracticePrintLevel(cPrint, 3);
+    cPrint.appendChild(el("div",{class:"pt-pagebreak"}));
+    buildCompulsoryPracticePrintLevel(cPrint, 4);
+    container.appendChild(cPrint);
     practiceSubTabs(container, state.practiceSub, function(v){ state.practiceSub=v; save(); renderAll(); });
     container.appendChild(practiceSection("Compulsory — "+state.practiceSub));
     viewPracticeCompulsorySub(container, state.practiceSub);
   } else if(state.practiceRound==="optional"){
+    var oBtnRow = el("div",{class:"pt-print-btnrow"});
+    oBtnRow.appendChild(el("button",{class:"printbtn", type:"button", onclick:function(){ window.print(); }},
+      ["🖨 Print all optional events, both levels"]));
+    container.appendChild(oBtnRow);
+    var oPrint = el("div",{class:"pt-print"});
+    oPrint.appendChild(el("h1",{},[(state.teamName||"Team") + " — Optional Practice"]));
+    oPrint.appendChild(el("div",{class:"pt-sub"},["Who does what in each optional element — Level 3 and Level 4"]));
+    buildOptionalPracticePrintLevel(oPrint, 3);
+    oPrint.appendChild(el("div",{class:"pt-pagebreak"}));
+    buildOptionalPracticePrintLevel(oPrint, 4);
+    container.appendChild(oPrint);
     practiceSubTabs(container, state.practiceSub, function(v){ state.practiceSub=v; save(); renderAll(); });
     container.appendChild(practiceSection("Optional — "+state.practiceSub));
     viewPracticeOptionalSub(container, state.practiceSub);
