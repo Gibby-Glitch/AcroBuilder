@@ -657,6 +657,7 @@ function applyRemote(p){
   state.teamName = p.teamName || state.teamName;
   state.teamSize = p.teamSize || state.teamSize || {};
   migrateRosterNames();
+  migrateOffRosterAssignments();
   try{ localStorage.setItem("acroScoreBuilder_v1", JSON.stringify({data:state.data, uid:state.uid, teamName:state.teamName, mode:state.mode, practiceRound:state.practiceRound, practiceSub:state.practiceSub, teamSize:state.teamSize})); }catch(e){}
   try{ renderAll(); }catch(e){}
   fbApplyingRemote = false;
@@ -798,10 +799,10 @@ var ATHLETES_BY_LEVEL = {
   3: ["Addyson Parker","Angelique Butler","Anna Teply","Autumn Collatt",
       "Charlee Beasley","Corabel Blancett","Eden Combs","Emma-Kate Ellis",
       "Gabriella Sasser","Hannah Spruiell","Isabella Moreno-Trujillo","Kylie Sullivan",
-      "Leighton Robinson","Malia Trepinski","Mikayla Martin","Nia Centeno","Olivia Garcia",
+      "Leighton Robinson","Lucy Blanco","Malia Trepinski","Mikayla Martin","Nia Centeno","Olivia Garcia",
       "Piper Dockrey","Tessa Harris","Zendaya Lima"],
   4: ["Addyson Parker","Amanda Barker","Angelique Butler","Charlee Beasley","Corabel Blancett",
-      "Emma-Kate Ellis","Hannah Spruiell","Isabella Moreno-Trujillo","Malia Trepinski",
+      "Emma-Kate Ellis","Hannah Spruiell","Isabella Moreno-Trujillo","Lucy Blanco","Malia Trepinski",
       "Nia Centeno","Olivia Garcia","Tessa Harris"]
 };
 function rosterForLevel(lvl){ return ATHLETES_BY_LEVEL[lvl] || ATHLETES; }
@@ -823,6 +824,67 @@ function migrateRosterNames(){
     }
   }
   if(state && state.data) walk(state.data);
+}
+
+/* Remove an athlete's name from a level's compulsory/optional/team-routine
+   assignments where that athlete isn't on that level's roster BUT is on
+   another level's roster. A legacy name that is on no current roster is
+   left alone, so no historical data gets silently wiped. Idempotent. */
+function migrateOffRosterAssignments(){
+  if(!state || !state.data) return;
+  // Build sets once
+  var levelsSets = {};
+  var anyRoster = {};
+  Object.keys(ATHLETES_BY_LEVEL).forEach(function(l){
+    levelsSets[l] = {};
+    (ATHLETES_BY_LEVEL[l]||[]).forEach(function(n){
+      levelsSets[l][n] = true;
+      anyRoster[n] = true;
+    });
+  });
+
+  function cleanArrForLevel(arr, lvlSet){
+    // Keep names that are on this level, or that are legacy (on no roster at all).
+    var out = [], changed = false;
+    for(var i=0;i<arr.length;i++){
+      var n = arr[i];
+      if(typeof n !== "string"){ out.push(n); continue; }
+      if(lvlSet[n] || !anyRoster[n]) out.push(n);
+      else changed = true;
+    }
+    return changed ? out : arr;
+  }
+
+  function cleanObj(obj, lvlSet){
+    if(!obj || typeof obj !== "object") return;
+    Object.keys(obj).forEach(function(k){
+      var v = obj[k];
+      if(Array.isArray(v)){
+        // Decide if this array holds athlete names. An array that contains
+        // at least one known roster name is treated as a name array; otherwise
+        // recurse into its items (they may be nested objects like instances).
+        var looksLikeNames = false;
+        for(var i=0;i<v.length;i++){
+          if(typeof v[i] === "string" && anyRoster[v[i]]){ looksLikeNames = true; break; }
+        }
+        if(looksLikeNames){
+          obj[k] = cleanArrForLevel(v, lvlSet);
+        } else {
+          for(var j=0;j<v.length;j++) cleanObj(v[j], lvlSet);
+        }
+      } else if(v && typeof v === "object"){
+        cleanObj(v, lvlSet);
+      }
+    });
+  }
+
+  [3, 4].forEach(function(lvl){
+    var lvlSet = levelsSets[lvl] || {};
+    ["compulsory","optional","team"].forEach(function(round){
+      var root = state.data[round] && state.data[round][lvl];
+      if(root) cleanObj(root, lvlSet);
+    });
+  });
 }
 
 var COMPULSORY = {
@@ -3572,6 +3634,7 @@ function renderAll(){
 
 load();
 migrateRosterNames();
+migrateOffRosterAssignments();
 fbInit();
 checkAccess();
 function start(){ renderAll(); }
