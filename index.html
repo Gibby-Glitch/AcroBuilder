@@ -658,6 +658,7 @@ function applyRemote(p){
   state.teamSize = p.teamSize || state.teamSize || {};
   migrateRosterNames();
   migrateOffRosterAssignments();
+  migrateRegformStackItUp();
   try{ localStorage.setItem("acroScoreBuilder_v1", JSON.stringify({data:state.data, uid:state.uid, teamName:state.teamName, mode:state.mode, practiceRound:state.practiceRound, practiceSub:state.practiceSub, teamSize:state.teamSize})); }catch(e){}
   try{ renderAll(); }catch(e){}
   fbApplyingRemote = false;
@@ -830,6 +831,32 @@ function migrateRosterNames(){
    assignments where that athlete isn't on that level's roster BUT is on
    another level's roster. A legacy name that is on no current roster is
    left alone, so no historical data gets silently wiped. Idempotent. */
+function migrateRegformStackItUp(){
+  if(!state || !state.data) return;
+  state.data.regform = state.data.regform || {};
+  var r = state.data.regform;
+  if(r._stackItUp2026Applied) return;
+  r.meetName = "Stack It Up";
+  r.meetDate = "Dec 13 2026";
+  r.attendingGym = "Win Kids";
+  r.clubNumber = "2120";
+  r.directorName = "Joseph Gibby";
+  r.coaches = ["Cammie Lee","Sawyer Lee","Joseph Gibby","","",""];
+  // Rebuild the athlete table from the current roster, carrying any
+  // user-set attending/TAAF-# over from the previous list where sensible.
+  var oldByName = {};
+  (r.athletes || []).forEach(function(a){ oldByName[a.name] = a; });
+  var fresh = buildDefaultRegAthletes();
+  fresh.forEach(function(a){
+    var old = oldByName[a.name];
+    if(old && old.attending === false) a.attending = false;
+    // TAAF #: trust the PDF lookup where it has an entry; otherwise keep whatever the user typed.
+    if(!TAAF_NUMBERS[a.name] && old && old.taafNumber) a.taafNumber = old.taafNumber;
+  });
+  r.athletes = fresh;
+  r._stackItUp2026Applied = true;
+}
+
 function migrateOffRosterAssignments(){
   if(!state || !state.data) return;
   // Build sets once
@@ -2215,6 +2242,33 @@ function setRegFormUnlocked(on){
 /* Build the default roster view for the form by merging the per-level team lists.
    An athlete on both Level 3 and Level 4 appears once with level "3/4" so the
    "Double Dippers Only Count Once" row count stays honest. */
+/* TAAF athlete numbers from the TAAF scoremaster, Nov 2026. Any name not
+   in this lookup falls back to an empty TAAF # field for the coach to fill. */
+var TAAF_NUMBERS = {
+  "Addyson Parker": "10433",
+  "Amanda Barker": "5174",
+  "Angelique Butler": "5214",
+  "Anna Teply": "9977",
+  "Autumn Collatt": "9576",
+  "Charlee Beasley": "9514",
+  "Corabel Blancett": "11455",
+  "Eden Combs": "12960",
+  "Emma-Kate Ellis": "9633",
+  "Gabriella Sasser": "11733",
+  "Hannah Spruiell": "10925",
+  "Isabella Moreno-Trujillo": "10791",
+  "Kylie Sullivan": "9149",
+  "Leighton Robinson": "11716",
+  "Lucy Blanco": "10500",
+  "Malia Trepinski": "9989",
+  "Mikayla Martin": "12669",
+  "Nia Centeno": "10530",
+  "Olivia Garcia": "6621",
+  "Piper Dockrey": "13104",
+  "Tessa Harris": "12544",
+  "Zendaya Lima": "13191"
+};
+
 function buildDefaultRegAthletes(){
   var byName = {};
   [3,4].forEach(function(lvl){
@@ -2224,7 +2278,7 @@ function buildDefaultRegAthletes(){
     });
   });
   var out = Object.keys(byName).map(function(n){
-    return {name:byName[n].name, level:byName[n].levels.join("/"), taafNumber:"", attending:true};
+    var nm = byName[n].name; return {name:nm, level:byName[n].levels.join("/"), taafNumber:(TAAF_NUMBERS[nm]||""), attending:true};
   });
   // Sort by last name (handles single-token names and hyphenated surnames)
   out.sort(function(a,b){
@@ -3635,6 +3689,7 @@ function renderAll(){
 load();
 migrateRosterNames();
 migrateOffRosterAssignments();
+migrateRegformStackItUp();
 fbInit();
 checkAccess();
 function start(){ renderAll(); }
