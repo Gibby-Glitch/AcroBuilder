@@ -462,6 +462,32 @@ table.judgetable td.jlabelcol{ width:44%; }
 .pteamskillhead .pttag{ font-size:11px; color:var(--accent-fg); background:var(--accent); padding:2px 8px; border-radius:999px; text-transform:uppercase; letter-spacing:.03em; }
 .pteamskillperf{ font-size:13.5px; color:var(--fg-dim); margin-top:4px; }
 
+/* Formation diagrams in the practice view and print output */
+.pformname{
+  font-family:var(--font-mono); font-size:11px; font-weight:700;
+  color:var(--accent); text-transform:uppercase; letter-spacing:.05em;
+  margin:6px 0 4px;
+}
+.pformgrid{ display:flex; gap:14px; flex-wrap:wrap; margin-top:4px; justify-content:center; }
+.pformcol{ flex:1 1 220px; max-width:280px; text-align:center; }
+.pformlabel{
+  font-family:var(--font-display); font-weight:700; font-size:12px;
+  color:var(--accent-fg); background:var(--accent); display:inline-block;
+  border-radius:6px; padding:3px 10px; margin-bottom:4px;
+  text-transform:uppercase; letter-spacing:.05em;
+}
+.formsvg{ width:100%; max-width:240px; height:auto; display:block; margin:0 auto; }
+/* Print styling for the SVG */
+@media print{
+  .formsvg{ max-width:220px; }
+  .pformcol{ page-break-inside:avoid; }
+  .pformgrid{ gap:8px; }
+}
+/* Inside the print block */
+.pt-print .pt-formation-wrap{ margin-top:8px; }
+.pt-print .pt-formation-wrap .pformgrid{ gap:10px; }
+.pt-print .pt-formation-wrap .formsvg{ max-width:200px; }
+
 /* ---- Team Routine practice print block (hidden on screen, visible in print) ---- */
 .pt-print{ display:none; }
 .pt-print-btnrow{ margin:14px 0; }
@@ -1621,6 +1647,190 @@ function groupRoleBlock(rec, prefix, label){
    prefix "" matches the no-prefix key convention used by pyramidSkillCard
    and instanceRoleFields (e.g. "bottomBase"); a prefix like "g1" matches
    the Compulsory group convention (e.g. "g1BottomBase"). */
+/* ============================================================
+   Formation diagrams: dot layouts for the 7 common Ducks stunts.
+   Each dot carries (x, y) in a 100 x 100 logical grid, the label
+   that reads on the diagram, the role-record key it should look
+   up, and an optional slot (0, 1, 2) when a single key holds a
+   list of names (e.g. sideBase can hold 2 side bases).
+   For Compulsory, roles are prefixed g1 / g2 at the call site.
+   ============================================================ */
+var FORMATIONS = {
+  "Lib": { category:"Acro", dots:[
+    {x:50, y:12, lbl:"Back",  k:"BackBase",  slot:0},
+    {x:14, y:50, lbl:"Side",  k:"SideBase",  slot:0},
+    {x:86, y:50, lbl:"Side",  k:"SideBase",  slot:1},
+    {x:50, y:50, lbl:"Flyer", k:"Flyer",     slot:0, flyer:true},
+    {x:50, y:88, lbl:"Front", k:"FrontBase", slot:0}
+  ]},
+  "Toe Pitch": { category:"Acro", dots:[
+    {x:28, y:14, lbl:"Side",  k:"SideBase",  slot:0},
+    {x:50, y:14, lbl:"Back",  k:"BackBase",  slot:0},
+    {x:72, y:14, lbl:"Side",  k:"SideBase",  slot:1},
+    {x:50, y:52, lbl:"Flyer", k:"Flyer",     slot:0, flyer:true},
+    {x:50, y:88, lbl:"Front", k:"FrontBase", slot:0}
+  ]},
+  "Toss": { category:"Toss", dots:[
+    {x:50, y:12, lbl:"Back",  k:"BackBase",  slot:0},
+    {x:14, y:50, lbl:"Side",  k:"SideBase",  slot:0},
+    {x:86, y:50, lbl:"Side",  k:"SideBase",  slot:1},
+    {x:50, y:50, lbl:"Flyer", k:"Flyer",     slot:0, flyer:true},
+    {x:50, y:88, lbl:"Front", k:"FrontBase", slot:0}
+  ]},
+  "Punk Move": { category:"Acro", dots:[
+    {x:20, y:12, lbl:"Side",      k:"SideBase",  slot:0},
+    {x:18, y:50, lbl:"Shoulders", k:"BackBase",  slot:0},
+    {x:50, y:50, lbl:"Flyer",     k:"Flyer",     slot:0, flyer:true},
+    {x:82, y:50, lbl:"Hands",     k:"FrontBase", slot:0},
+    {x:20, y:88, lbl:"Side",      k:"SideBase",  slot:1}
+  ]},
+  "Support": { category:"Acro", dots:[
+    {x:50, y:10, lbl:"Back",  k:"BackBase",  slot:0},
+    {x:50, y:36, lbl:"Main",  k:"SideBase",  slot:0},
+    {x:50, y:62, lbl:"Flyer", k:"Flyer",     slot:0, flyer:true},
+    {x:50, y:90, lbl:"Butt",  k:"FrontBase", slot:0}
+  ]},
+  "111 Pyramid": { category:"Pyramid", dots:[
+    {x:50, y:4,  lbl:"Flyer",      k:"Flyer",      slot:0, flyer:true},
+    {x:50, y:22, lbl:"Loader",     k:"Loader",     slot:0},
+    {x:50, y:42, lbl:"Mid",        k:"Mid",        slot:0},
+    {x:50, y:62, lbl:"Bottoms",    k:"BottomBase", slot:0},
+    {x:18, y:82, lbl:"Catcher",    k:"Catcher",    slot:0},
+    {x:82, y:82, lbl:"Catcher",    k:"Catcher",    slot:1},
+    {x:50, y:97, lbl:"Mid Loader", k:"MidLoader",  slot:0}
+  ]},
+  "211 Pyramid": { category:"Pyramid", dots:[
+    {x:50, y:4,  lbl:"Flyer",      k:"Flyer",      slot:0, flyer:true},
+    {x:50, y:22, lbl:"Loader",     k:"Loader",     slot:0},
+    {x:33, y:42, lbl:"Bottom",     k:"BottomBase", slot:0},
+    {x:67, y:42, lbl:"Bottom",     k:"BottomBase", slot:1},
+    {x:50, y:62, lbl:"Mid",        k:"Mid",        slot:0},
+    {x:18, y:82, lbl:"Catcher",    k:"Catcher",    slot:0},
+    {x:82, y:82, lbl:"Catcher",    k:"Catcher",    slot:1},
+    {x:50, y:97, lbl:"Mid Loader", k:"MidLoader",  slot:0}
+  ]}
+};
+
+/* Auto-detect the formation to use for a given skill, by category and name.
+   Called everywhere we need to render a diagram but don't have a user-set
+   choice. Future phase: save rec.formation and let the user override. */
+function detectFormation(category, skillName){
+  var lower = (skillName || "").toLowerCase();
+  if(category === "Acro"){
+    if(lower.indexOf("toe pitch") >= 0) return "Toe Pitch";
+    if(lower.indexOf("punk") >= 0) return "Punk Move";
+    if(lower.indexOf("support") >= 0) return "Support";
+    return "Lib";
+  }
+  if(category === "Toss") return "Toss";
+  if(category === "Pyramid"){
+    if(lower.indexOf("1-1-1") >= 0 || lower.indexOf("111") >= 0) return "111 Pyramid";
+    return "211 Pyramid";   // all our compulsory pyramids are 2-1-1
+  }
+  return null;
+}
+
+/* Build the real key for a formation dot, factoring in the optional
+   Compulsory g1/g2 prefix. With a prefix: BackBase stays PascalCase ->
+   g1BackBase. Without: starts with lowercase -> backBase. */
+function _dotKey(prefix, suffix){
+  if(prefix) return prefix + suffix;
+  return suffix.charAt(0).toLowerCase() + suffix.slice(1);
+}
+
+/* Render the SVG formation diagram. inst is the object that holds the
+   role fields (sideBase, flyer, etc.) -- for Compulsory that's the s0 rec
+   itself with prefix "g1" or "g2"; for Optional / Team it's the record
+   with prefix "". Returns an inline SVG element, 220x260 viewBox,
+   responsive width. */
+function renderFormationSVG(formationName, inst, prefix){
+  var f = FORMATIONS[formationName];
+  if(!f) return null;
+  prefix = prefix || "";
+  inst = inst || {};
+  var svgNS = "http://www.w3.org/2000/svg";
+  var svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", "0 0 220 340");
+  svg.setAttribute("class", "formsvg");
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  // light background panel so dots pop in both themes
+  var bg = document.createElementNS(svgNS, "rect");
+  bg.setAttribute("x", "2"); bg.setAttribute("y", "2");
+  bg.setAttribute("width", "216"); bg.setAttribute("height", "336");
+  bg.setAttribute("rx", "8"); bg.setAttribute("fill", "#f6f8f6"); bg.setAttribute("stroke", "#c7d4c8");
+  bg.setAttribute("stroke-width", "1");
+  svg.appendChild(bg);
+  f.dots.forEach(function(d){
+    var cx = 12 + (d.x / 100) * 196;   // leaves small margins
+    var cy = 30 + (d.y / 100) * 268;
+    // Label above the dot
+    var lbl = document.createElementNS(svgNS, "text");
+    lbl.setAttribute("x", String(cx));
+    lbl.setAttribute("y", String(cy - 14));
+    lbl.setAttribute("text-anchor", "middle");
+    lbl.setAttribute("font-size", "10.5");
+    lbl.setAttribute("font-weight", "700");
+    lbl.setAttribute("fill", "#555");
+    lbl.textContent = d.lbl;
+    svg.appendChild(lbl);
+    // Dot itself
+    var c = document.createElementNS(svgNS, "circle");
+    c.setAttribute("cx", String(cx));
+    c.setAttribute("cy", String(cy));
+    c.setAttribute("r", "10");
+    c.setAttribute("fill", d.flyer ? "#3030ff" : "#141a16");
+    svg.appendChild(c);
+    // Athlete name below the dot
+    var key = _dotKey(prefix, d.k);
+    var list = (inst[key] && inst[key].length) ? inst[key] : [];
+    var nm = list[d.slot || 0] || "";
+    if(nm){
+      // Keep diagram labels short: first name only (roster first names are unique).
+      var firstName = nm.split(/\s+/)[0];
+      var t = document.createElementNS(svgNS, "text");
+      t.setAttribute("x", String(cx));
+      t.setAttribute("y", String(cy + 22));
+      t.setAttribute("text-anchor", "middle");
+      t.setAttribute("font-size", "10");
+      t.setAttribute("font-weight", "700");
+      t.setAttribute("fill", "#1e5631");
+      t.textContent = firstName;
+      svg.appendChild(t);
+    }
+  });
+  // Formation name label at the top
+  var title = document.createElementNS(svgNS, "text");
+  title.setAttribute("x", "110");
+  title.setAttribute("y", "16");
+  title.setAttribute("text-anchor", "middle");
+  title.setAttribute("font-size", "11");
+  title.setAttribute("font-weight", "800");
+  title.setAttribute("fill", "#1e5631");
+  title.setAttribute("letter-spacing", "0.5");
+  title.textContent = formationName.toUpperCase();
+  svg.appendChild(title);
+  return svg;
+}
+
+/* Wrapper used by the Practice view: title + sub + one or more SVG
+   diagrams side by side (e.g. Pyramid 1 / Pyramid 2 in Compulsory). */
+function practiceFormationCard(title, sub, formationName, groups){
+  var card = el("div",{class:"pcard"});
+  card.appendChild(el("div",{class:"ptitle"},[title]));
+  if(sub) card.appendChild(el("div",{class:"psub"},[sub]));
+  card.appendChild(el("div",{class:"pformname"},["Formation: "+formationName]));
+  var grid = el("div",{class:"pformgrid"});
+  groups.forEach(function(g){
+    var col = el("div",{class:"pformcol"});
+    if(g.label) col.appendChild(el("div",{class:"pformlabel"},[g.label]));
+    var svg = renderFormationSVG(formationName, g.inst, g.prefix || "");
+    if(svg) col.appendChild(svg);
+    grid.appendChild(col);
+  });
+  card.appendChild(grid);
+  return card;
+}
+
 function pyramidRoleFields(rec, prefix){
   prefix = prefix || "";
   function k(suffix){ return prefix ? (prefix+suffix) : (suffix.charAt(0).toLowerCase()+suffix.slice(1)); }
@@ -1628,6 +1838,8 @@ function pyramidRoleFields(rec, prefix){
     rolePicker(rec, k("BottomBase"), "Bottom Base(s)"),
     rolePicker(rec, k("Mid"), "Mid(s)"),
     rolePicker(rec, k("Flyer"), "Flyer(s)"),
+    rolePicker(rec, k("Loader"), "Loader"),
+    rolePicker(rec, k("MidLoader"), "Mid Loader"),
     rolePicker(rec, k("FrontBase"), "Front Base"),
     rolePicker(rec, k("BackBase"), "Back Base(s)"),
     rolePicker(rec, k("SideBase"), "Side Base(s)"),
@@ -3143,19 +3355,15 @@ function viewPracticeCompulsorySub(container, eventName){
     var skillName = skillNames[origIdx];
     var key = "s"+origIdx;
     var rec = evBucket[key] || {};
-    if(eventName==="Pyramid"){
-      var pyrPairs1 = [["g1BottomBase","Bottom"],["g1Mid","Mid"],["g1Flyer","Flyer"],["g1FrontBase","Front"],["g1BackBase","Back"],["g1SideBase","Side"],["g1Catcher","Catcher"]];
-      var pyrPairs2 = [["g2BottomBase","Bottom"],["g2Mid","Mid"],["g2Flyer","Flyer"],["g2FrontBase","Front"],["g2BackBase","Back"],["g2SideBase","Side"],["g2Catcher","Catcher"]];
-      container.appendChild(practiceGroupCard(skillName, eventName+" compulsory", [
-        {label:"PYRAMID 1", rows: practiceRoleRows(rec, pyrPairs1)},
-        {label:"PYRAMID 2", rows: practiceRoleRows(rec, pyrPairs2)}
-      ]));
-    } else if(eventName==="Tumbling"){
+    if(eventName==="Tumbling"){
       container.appendChild(practiceAthleteListCard(skillName, eventName+" compulsory", rec.tumblers||[], required));
     } else {
-      container.appendChild(practiceGroupCard(skillName, eventName+" compulsory", [
-        {label:"GROUP 1", rows: practiceRoleRows(rec, [["g1SideBase","Side"],["g1FrontBase","Front"],["g1BackBase","Back"],["g1Flyer","Flyer"]])},
-        {label:"GROUP 2", rows: practiceRoleRows(rec, [["g2SideBase","Side"],["g2FrontBase","Front"],["g2BackBase","Back"],["g2Flyer","Flyer"]])}
+      var formName = detectFormation(eventName === "Pyramid" ? "Pyramid" : (eventName === "Toss" ? "Toss" : "Acro"), skillName);
+      var grpLbl1 = eventName === "Pyramid" ? "PYRAMID 1" : "GROUP 1";
+      var grpLbl2 = eventName === "Pyramid" ? "PYRAMID 2" : "GROUP 2";
+      container.appendChild(practiceFormationCard(skillName, eventName+" compulsory", formName, [
+        {label: grpLbl1, inst: rec, prefix: "g1"},
+        {label: grpLbl2, inst: rec, prefix: "g2"}
       ]));
     }
   });
@@ -3167,28 +3375,29 @@ function viewPracticeOptionalSub(container, cat){
     var acro = obucket.acro||[];
     if(!acro.length) container.appendChild(el("div",{class:"pempty"},["No acro optional elements set yet."]));
     acro.forEach(function(rec,i){
-      var rows = practiceRoleRows(rec, [["sideBase","Side"],["frontBase","Front"],["backBase","Back"],["flyer","Flyer"]]);
       var sub = skillDesc(rec) || [rec.entry,rec.top,rec.dismount].filter(Boolean).join(" → ") || "(not set yet)";
-      container.appendChild(practiceFlatRoleCard("Element "+(i+1), sub, rows));
+      var fn = detectFormation("Acro", sub);
+      container.appendChild(practiceFormationCard("Element "+(i+1), sub, fn, [{inst: rec, prefix: ""}]));
     });
   } else if(cat==="Pyramid"){
     var pyr = obucket.pyramid||[];
     if(!pyr.length) container.appendChild(el("div",{class:"pempty"},["No pyramid optional elements set yet."]));
     pyr.forEach(function(rec,i){
-      var rows = practiceRoleRows(rec, [["bottomBase","Bottom"],["mid","Mid"],["flyer","Flyer"],["frontBase","Front"],["backBase","Back"],["sideBase","Side"],["catcher","Catcher"]]);
-      container.appendChild(practiceFlatRoleCard("Pyramid "+(i+1), skillDesc(rec) || rec.skill || "(not set yet)", rows));
+      var sub = skillDesc(rec) || rec.skill || "(not set yet)";
+      var fn = detectFormation("Pyramid", sub);
+      container.appendChild(practiceFormationCard("Pyramid "+(i+1), sub, fn, [{inst: rec, prefix: ""}]));
     });
   } else if(cat==="Toss"){
     if(!obucket.toss){ container.appendChild(el("div",{class:"pempty"},["No toss optional set yet."])); return; }
     [["synced","Synced Toss"],["solo","Solo Toss"]].forEach(function(p){
       var rec = obucket.toss[p[0]];
       if(rec){
-        var tpairs = [["sideBase","Side"],["frontBase","Front"],["backBase","Back"],["flyer","Flyer"]];
+        var sub = skillDesc(rec) || rec.skill || "(not set yet)";
         if(p[0]==="synced"){
-          container.appendChild(practiceGroupCard(p[1], skillDesc(rec) || rec.skill || "(not set yet)",
-            tossGroups(rec, 2).map(function(g,gi){ return {label:"GROUP "+(gi+1), rows: practiceRoleRows(g, tpairs)}; })));
+          var groups = tossGroups(rec, 2).map(function(g,gi){ return {label:"GROUP "+(gi+1), inst:g, prefix:""}; });
+          container.appendChild(practiceFormationCard(p[1], sub, "Toss", groups));
         } else {
-          container.appendChild(practiceFlatRoleCard(p[1], skillDesc(rec) || rec.skill || "(not set yet)", practiceRoleRows(rec, tpairs)));
+          container.appendChild(practiceFormationCard(p[1], sub, "Toss", [{inst: rec, prefix: ""}]));
         }
       }
     });
@@ -3216,38 +3425,23 @@ function _printCompulsorySkill(parent, lvl, eventName, skillName, rec){
     var required = requiredTumblers(lvl);
     var names = rec.tumblers || [];
     box.appendChild(el("div",{class:"pt-tumbstatus"},[names.length+"/"+required+" tumblers: "+ (names.join(", ") || "(none assigned yet)")]));
-  } else if(eventName === "Pyramid"){
-    [["g1","PYRAMID 1"],["g2","PYRAMID 2"]].forEach(function(gp){
-      var gKey = gp[0], gLabel = gp[1];
-      var rows = [
-        ["Bottom", rec[gKey+"BottomBase"]], ["Mid", rec[gKey+"Mid"]], ["Flyer", rec[gKey+"Flyer"]],
-        ["Front", rec[gKey+"FrontBase"]], ["Back", rec[gKey+"BackBase"]], ["Side", rec[gKey+"SideBase"]],
-        ["Catcher", rec[gKey+"Catcher"]]
-      ].filter(function(r){ return r[1] && r[1].length; });
-      if(!rows.length) return;
-      box.appendChild(el("div",{class:"pt-grpheader"},[gLabel]));
-      rows.forEach(function(r){
-        box.appendChild(el("div",{class:"pt-grouprow"},[
-          el("div",{class:"pt-grolbl"},[r[0]]), el("div",{},[_namesList(r[1])])
-        ]));
-      });
-    });
   } else {
-    // Acro / Toss - Side / Front / Back / Flyer per group
-    [["g1","GROUP 1"],["g2","GROUP 2"]].forEach(function(gp){
-      var gKey = gp[0], gLabel = gp[1];
-      var rows = [
-        ["Side",  rec[gKey+"SideBase"]], ["Front", rec[gKey+"FrontBase"]],
-        ["Back",  rec[gKey+"BackBase"]], ["Flyer", rec[gKey+"Flyer"]]
-      ].filter(function(r){ return r[1] && r[1].length; });
-      if(!rows.length) return;
-      box.appendChild(el("div",{class:"pt-grpheader"},[gLabel]));
-      rows.forEach(function(r){
-        box.appendChild(el("div",{class:"pt-grouprow"},[
-          el("div",{class:"pt-grolbl"},[r[0]]), el("div",{},[_namesList(r[1])])
-        ]));
-      });
+    // Acro / Toss / Pyramid: side-by-side SVG diagrams for Group 1 and Group 2
+    var cat = (eventName === "Pyramid") ? "Pyramid" : (eventName === "Toss" ? "Toss" : "Acro");
+    var fn = detectFormation(cat, skillName);
+    var l1 = (eventName === "Pyramid") ? "PYRAMID 1" : "GROUP 1";
+    var l2 = (eventName === "Pyramid") ? "PYRAMID 2" : "GROUP 2";
+    var wrap = el("div",{class:"pt-formation-wrap"});
+    var grid = el("div",{class:"pformgrid"});
+    [[l1,"g1"],[l2,"g2"]].forEach(function(gp){
+      var col = el("div",{class:"pformcol"});
+      col.appendChild(el("div",{class:"pformlabel"},[gp[0]]));
+      var svg = renderFormationSVG(fn, rec, gp[1]);
+      if(svg) col.appendChild(svg);
+      grid.appendChild(col);
     });
+    wrap.appendChild(grid);
+    box.appendChild(wrap);
   }
   parent.appendChild(box);
 }
@@ -3282,29 +3476,23 @@ function _printOptionalElement(parent, cat, title, rec, extra){
   var sub = extra ? (title + " — " + extra) : title;
   box.appendChild(el("div",{class:"pt-skillname"},[sub]));
   rec = rec || {};
-  if(cat === "Acro" || cat === "Toss"){
-    var pairs = [["Side","sideBase"],["Front","frontBase"],["Back","backBase"],["Flyer","flyer"]];
-    pairs.forEach(function(p){
-      var names = rec[p[1]] || [];
-      if(!names.length) return;
-      box.appendChild(el("div",{class:"pt-grouprow"},[
-        el("div",{class:"pt-grolbl"},[p[0]]), el("div",{},[_namesList(names)])
-      ]));
-    });
-  } else if(cat === "Pyramid"){
-    [["Bottom","bottomBase"],["Mid","mid"],["Flyer","flyer"],["Front","frontBase"],["Back","backBase"],["Side","sideBase"],["Catcher","catcher"]].forEach(function(p){
-      var names = rec[p[1]] || [];
-      if(!names.length) return;
-      box.appendChild(el("div",{class:"pt-grouprow"},[
-        el("div",{class:"pt-grolbl"},[p[0]]), el("div",{},[_namesList(names)])
-      ]));
-    });
-  } else if(cat === "Tumbling"){
+  if(cat === "Tumbling"){
     var names = rec.athletes || [];
     box.appendChild(el("div",{class:"pt-grouprow"},[
       el("div",{class:"pt-grolbl"},["Athletes"]),
       el("div",{},[_namesList(names) || "(not assigned)"])
     ]));
+  } else {
+    // Acro / Toss / Pyramid: SVG diagram
+    var fn = detectFormation(cat, extra || title);
+    var wrap = el("div",{class:"pt-formation-wrap"});
+    var grid = el("div",{class:"pformgrid"});
+    var col = el("div",{class:"pformcol"});
+    var svg = renderFormationSVG(fn, rec, "");
+    if(svg) col.appendChild(svg);
+    grid.appendChild(col);
+    wrap.appendChild(grid);
+    box.appendChild(wrap);
   }
   parent.appendChild(box);
 }
@@ -3345,18 +3533,17 @@ function buildOptionalPracticePrintLevel(parent, lvl){
     var groups = tossGroups(toss.synced, 2);
     var box = el("div",{class:"pt-opt-element"});
     box.appendChild(el("div",{class:"pt-skillname"},["Synced Toss — "+sub+"  ("+groups.length+" groups)"]));
+    var wrap = el("div",{class:"pt-formation-wrap"});
+    var grid = el("div",{class:"pformgrid"});
     groups.forEach(function(g, gi){
-      var hasAny = ["sideBase","frontBase","backBase","flyer"].some(function(k){ return g[k] && g[k].length; });
-      if(!hasAny) return;
-      box.appendChild(el("div",{class:"pt-grpheader"},["GROUP "+(gi+1)]));
-      [["Side","sideBase"],["Front","frontBase"],["Back","backBase"],["Flyer","flyer"]].forEach(function(p){
-        var nm = g[p[1]] || [];
-        if(!nm.length) return;
-        box.appendChild(el("div",{class:"pt-grouprow"},[
-          el("div",{class:"pt-grolbl"},[p[0]]), el("div",{},[_namesList(nm)])
-        ]));
-      });
+      var col = el("div",{class:"pformcol"});
+      col.appendChild(el("div",{class:"pformlabel"},["GROUP "+(gi+1)]));
+      var svg = renderFormationSVG("Toss", g, "");
+      if(svg) col.appendChild(svg);
+      grid.appendChild(col);
     });
+    wrap.appendChild(grid);
+    box.appendChild(wrap);
     parent.appendChild(box);
   }
   if(toss.solo){
@@ -3407,18 +3594,36 @@ function buildTeamPracticePrintLevel(parent, lvl){
       if(sk.notJudged) head.appendChild(el("span",{class:"pt-sktag pt-nj"},["Not judged"]));
       skBox.appendChild(head);
       var instances = sk.instances || [];
-      var anyNames = false;
-      instances.forEach(function(inst, ii){
-        var names = instanceNames(inst).join(", ");
-        if(!names) return;
-        anyNames = true;
-        var gLbl = instances.length > 1 ? ("Group "+(ii+1)) : "Performers";
-        var line = el("div",{class:"pt-perf"},[el("span",{class:"pt-pgroup"},[gLbl])]);
-        if(inst.position) line.appendChild(el("span",{class:"pt-ppos"},[" @"+positionLabel(inst.position)]));
-        line.appendChild(document.createTextNode(": "+names));
-        skBox.appendChild(line);
-      });
-      if(!anyNames) skBox.appendChild(el("div",{class:"pt-perf"},["(no athletes assigned yet)"]));
+      // Use formation diagrams for Acro / Pyramid / Toss; fall back to a text line for Tumbling.
+      var fn = (sk.category === "Acro" || sk.category === "Pyramid" || sk.category === "Toss") ? detectFormation(sk.category, label) : null;
+      if(fn && instances.some(function(i){ return i && (i.flyer || i.sideBase || i.frontBase || i.backBase || i.bottomBase || i.mid || i.catcher || i.loader || i.midLoader); })){
+        var wrap = el("div",{class:"pt-formation-wrap"});
+        var grid = el("div",{class:"pformgrid"});
+        instances.forEach(function(inst, ii){
+          var col = el("div",{class:"pformcol"});
+          var lbl = instances.length > 1 ? "Group "+(ii+1) : "";
+          if(inst && inst.position) lbl = (lbl ? lbl + " " : "") + "@"+positionLabel(inst.position);
+          if(lbl) col.appendChild(el("div",{class:"pformlabel"},[lbl]));
+          var svg = renderFormationSVG(fn, inst, "");
+          if(svg) col.appendChild(svg);
+          grid.appendChild(col);
+        });
+        wrap.appendChild(grid);
+        skBox.appendChild(wrap);
+      } else {
+        var anyNames = false;
+        instances.forEach(function(inst, ii){
+          var names = instanceNames(inst).join(", ");
+          if(!names) return;
+          anyNames = true;
+          var gLbl = instances.length > 1 ? ("Group "+(ii+1)) : "Performers";
+          var line = el("div",{class:"pt-perf"},[el("span",{class:"pt-pgroup"},[gLbl])]);
+          if(inst.position) line.appendChild(el("span",{class:"pt-ppos"},[" @"+positionLabel(inst.position)]));
+          line.appendChild(document.createTextNode(": "+names));
+          skBox.appendChild(line);
+        });
+        if(!anyNames) skBox.appendChild(el("div",{class:"pt-perf"},["(no athletes assigned yet)"]));
+      }
       segBox.appendChild(skBox);
     });
     parent.appendChild(segBox);
@@ -3460,12 +3665,31 @@ function viewPracticeTeam(container){
       if(sk.syncedWithPrev) h.appendChild(el("span",{class:"pttag"},["same time as Skill "+si]));
       if(sk.notJudged) h.appendChild(el("span",{class:"pttag"},["not judged"]));
       row.appendChild(h);
-      var perfs = (sk.instances||[]).map(function(inst,ii){
-        var names = instanceNames(inst).join(", ");
-        var pp = inst.position ? " @"+positionLabel(inst.position) : "";
-        return (sk.instances.length>1 ? "Group "+(ii+1)+pp+": " : (pp?pp.trim()+" — ":""))+(names||"(unassigned)");
-      }).join("   |   ");
-      row.appendChild(el("div",{class:"pteamskillperf"},[perfs || "No athletes assigned yet — set this in Edit mode"]));
+      // Non-tumbling + non-Toss can use a formation diagram; Tumbling + fallback use a line of names
+      var fn = (sk.category === "Acro" || sk.category === "Pyramid" || sk.category === "Toss") ? detectFormation(sk.category, label) : null;
+      if(fn){
+        var grid = el("div",{class:"pformgrid", style:"margin-top:8px;"});
+        (sk.instances || []).forEach(function(inst, ii){
+          var col = el("div",{class:"pformcol"});
+          if((sk.instances||[]).length > 1){
+            var gl = "Group "+(ii+1) + (inst.position ? " @"+positionLabel(inst.position) : "");
+            col.appendChild(el("div",{class:"pformlabel"},[gl]));
+          } else if(inst.position){
+            col.appendChild(el("div",{class:"pformlabel"},["@"+positionLabel(inst.position)]));
+          }
+          var svg = renderFormationSVG(fn, inst, "");
+          if(svg) col.appendChild(svg);
+          grid.appendChild(col);
+        });
+        row.appendChild(grid);
+      } else {
+        var perfs = (sk.instances||[]).map(function(inst,ii){
+          var names = instanceNames(inst).join(", ");
+          var pp = inst.position ? " @"+positionLabel(inst.position) : "";
+          return (sk.instances.length>1 ? "Group "+(ii+1)+pp+": " : (pp?pp.trim()+" — ":""))+(names||"(unassigned)");
+        }).join("   |   ");
+        row.appendChild(el("div",{class:"pteamskillperf"},[perfs || "No athletes assigned yet — set this in Edit mode"]));
+      }
       block.appendChild(row);
     });
     container.appendChild(block);
