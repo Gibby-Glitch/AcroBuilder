@@ -3375,29 +3375,28 @@ function viewPracticeOptionalSub(container, cat){
     var acro = obucket.acro||[];
     if(!acro.length) container.appendChild(el("div",{class:"pempty"},["No acro optional elements set yet."]));
     acro.forEach(function(rec,i){
+      var rows = practiceRoleRows(rec, [["sideBase","Side"],["frontBase","Front"],["backBase","Back"],["flyer","Flyer"]]);
       var sub = skillDesc(rec) || [rec.entry,rec.top,rec.dismount].filter(Boolean).join(" → ") || "(not set yet)";
-      var fn = detectFormation("Acro", sub);
-      container.appendChild(practiceFormationCard("Element "+(i+1), sub, fn, [{inst: rec, prefix: ""}]));
+      container.appendChild(practiceFlatRoleCard("Element "+(i+1), sub, rows));
     });
   } else if(cat==="Pyramid"){
     var pyr = obucket.pyramid||[];
     if(!pyr.length) container.appendChild(el("div",{class:"pempty"},["No pyramid optional elements set yet."]));
     pyr.forEach(function(rec,i){
-      var sub = skillDesc(rec) || rec.skill || "(not set yet)";
-      var fn = detectFormation("Pyramid", sub);
-      container.appendChild(practiceFormationCard("Pyramid "+(i+1), sub, fn, [{inst: rec, prefix: ""}]));
+      var rows = practiceRoleRows(rec, [["bottomBase","Bottom"],["mid","Mid"],["flyer","Flyer"],["frontBase","Front"],["backBase","Back"],["sideBase","Side"],["catcher","Catcher"]]);
+      container.appendChild(practiceFlatRoleCard("Pyramid "+(i+1), skillDesc(rec) || rec.skill || "(not set yet)", rows));
     });
   } else if(cat==="Toss"){
     if(!obucket.toss){ container.appendChild(el("div",{class:"pempty"},["No toss optional set yet."])); return; }
     [["synced","Synced Toss"],["solo","Solo Toss"]].forEach(function(p){
       var rec = obucket.toss[p[0]];
       if(rec){
-        var sub = skillDesc(rec) || rec.skill || "(not set yet)";
+        var tpairs = [["sideBase","Side"],["frontBase","Front"],["backBase","Back"],["flyer","Flyer"]];
         if(p[0]==="synced"){
-          var groups = tossGroups(rec, 2).map(function(g,gi){ return {label:"GROUP "+(gi+1), inst:g, prefix:""}; });
-          container.appendChild(practiceFormationCard(p[1], sub, "Toss", groups));
+          container.appendChild(practiceGroupCard(p[1], skillDesc(rec) || rec.skill || "(not set yet)",
+            tossGroups(rec, 2).map(function(g,gi){ return {label:"GROUP "+(gi+1), rows: practiceRoleRows(g, tpairs)}; })));
         } else {
-          container.appendChild(practiceFormationCard(p[1], sub, "Toss", [{inst: rec, prefix: ""}]));
+          container.appendChild(practiceFlatRoleCard(p[1], skillDesc(rec) || rec.skill || "(not set yet)", practiceRoleRows(rec, tpairs)));
         }
       }
     });
@@ -3476,23 +3475,29 @@ function _printOptionalElement(parent, cat, title, rec, extra){
   var sub = extra ? (title + " — " + extra) : title;
   box.appendChild(el("div",{class:"pt-skillname"},[sub]));
   rec = rec || {};
-  if(cat === "Tumbling"){
+  if(cat === "Acro" || cat === "Toss"){
+    var pairs = [["Side","sideBase"],["Front","frontBase"],["Back","backBase"],["Flyer","flyer"]];
+    pairs.forEach(function(p){
+      var names = rec[p[1]] || [];
+      if(!names.length) return;
+      box.appendChild(el("div",{class:"pt-grouprow"},[
+        el("div",{class:"pt-grolbl"},[p[0]]), el("div",{},[_namesList(names)])
+      ]));
+    });
+  } else if(cat === "Pyramid"){
+    [["Bottom","bottomBase"],["Mid","mid"],["Flyer","flyer"],["Front","frontBase"],["Back","backBase"],["Side","sideBase"],["Catcher","catcher"]].forEach(function(p){
+      var names = rec[p[1]] || [];
+      if(!names.length) return;
+      box.appendChild(el("div",{class:"pt-grouprow"},[
+        el("div",{class:"pt-grolbl"},[p[0]]), el("div",{},[_namesList(names)])
+      ]));
+    });
+  } else if(cat === "Tumbling"){
     var names = rec.athletes || [];
     box.appendChild(el("div",{class:"pt-grouprow"},[
       el("div",{class:"pt-grolbl"},["Athletes"]),
       el("div",{},[_namesList(names) || "(not assigned)"])
     ]));
-  } else {
-    // Acro / Toss / Pyramid: SVG diagram
-    var fn = detectFormation(cat, extra || title);
-    var wrap = el("div",{class:"pt-formation-wrap"});
-    var grid = el("div",{class:"pformgrid"});
-    var col = el("div",{class:"pformcol"});
-    var svg = renderFormationSVG(fn, rec, "");
-    if(svg) col.appendChild(svg);
-    grid.appendChild(col);
-    wrap.appendChild(grid);
-    box.appendChild(wrap);
   }
   parent.appendChild(box);
 }
@@ -3533,17 +3538,18 @@ function buildOptionalPracticePrintLevel(parent, lvl){
     var groups = tossGroups(toss.synced, 2);
     var box = el("div",{class:"pt-opt-element"});
     box.appendChild(el("div",{class:"pt-skillname"},["Synced Toss — "+sub+"  ("+groups.length+" groups)"]));
-    var wrap = el("div",{class:"pt-formation-wrap"});
-    var grid = el("div",{class:"pformgrid"});
     groups.forEach(function(g, gi){
-      var col = el("div",{class:"pformcol"});
-      col.appendChild(el("div",{class:"pformlabel"},["GROUP "+(gi+1)]));
-      var svg = renderFormationSVG("Toss", g, "");
-      if(svg) col.appendChild(svg);
-      grid.appendChild(col);
+      var hasAny = ["sideBase","frontBase","backBase","flyer"].some(function(k){ return g[k] && g[k].length; });
+      if(!hasAny) return;
+      box.appendChild(el("div",{class:"pt-grpheader"},["GROUP "+(gi+1)]));
+      [["Side","sideBase"],["Front","frontBase"],["Back","backBase"],["Flyer","flyer"]].forEach(function(p){
+        var nm = g[p[1]] || [];
+        if(!nm.length) return;
+        box.appendChild(el("div",{class:"pt-grouprow"},[
+          el("div",{class:"pt-grolbl"},[p[0]]), el("div",{},[_namesList(nm)])
+        ]));
+      });
     });
-    wrap.appendChild(grid);
-    box.appendChild(wrap);
     parent.appendChild(box);
   }
   if(toss.solo){
@@ -3594,36 +3600,18 @@ function buildTeamPracticePrintLevel(parent, lvl){
       if(sk.notJudged) head.appendChild(el("span",{class:"pt-sktag pt-nj"},["Not judged"]));
       skBox.appendChild(head);
       var instances = sk.instances || [];
-      // Use formation diagrams for Acro / Pyramid / Toss; fall back to a text line for Tumbling.
-      var fn = (sk.category === "Acro" || sk.category === "Pyramid" || sk.category === "Toss") ? detectFormation(sk.category, label) : null;
-      if(fn && instances.some(function(i){ return i && (i.flyer || i.sideBase || i.frontBase || i.backBase || i.bottomBase || i.mid || i.catcher || i.loader || i.midLoader); })){
-        var wrap = el("div",{class:"pt-formation-wrap"});
-        var grid = el("div",{class:"pformgrid"});
-        instances.forEach(function(inst, ii){
-          var col = el("div",{class:"pformcol"});
-          var lbl = instances.length > 1 ? "Group "+(ii+1) : "";
-          if(inst && inst.position) lbl = (lbl ? lbl + " " : "") + "@"+positionLabel(inst.position);
-          if(lbl) col.appendChild(el("div",{class:"pformlabel"},[lbl]));
-          var svg = renderFormationSVG(fn, inst, "");
-          if(svg) col.appendChild(svg);
-          grid.appendChild(col);
-        });
-        wrap.appendChild(grid);
-        skBox.appendChild(wrap);
-      } else {
-        var anyNames = false;
-        instances.forEach(function(inst, ii){
-          var names = instanceNames(inst).join(", ");
-          if(!names) return;
-          anyNames = true;
-          var gLbl = instances.length > 1 ? ("Group "+(ii+1)) : "Performers";
-          var line = el("div",{class:"pt-perf"},[el("span",{class:"pt-pgroup"},[gLbl])]);
-          if(inst.position) line.appendChild(el("span",{class:"pt-ppos"},[" @"+positionLabel(inst.position)]));
-          line.appendChild(document.createTextNode(": "+names));
-          skBox.appendChild(line);
-        });
-        if(!anyNames) skBox.appendChild(el("div",{class:"pt-perf"},["(no athletes assigned yet)"]));
-      }
+      var anyNames = false;
+      instances.forEach(function(inst, ii){
+        var names = instanceNames(inst).join(", ");
+        if(!names) return;
+        anyNames = true;
+        var gLbl = instances.length > 1 ? ("Group "+(ii+1)) : "Performers";
+        var line = el("div",{class:"pt-perf"},[el("span",{class:"pt-pgroup"},[gLbl])]);
+        if(inst.position) line.appendChild(el("span",{class:"pt-ppos"},[" @"+positionLabel(inst.position)]));
+        line.appendChild(document.createTextNode(": "+names));
+        skBox.appendChild(line);
+      });
+      if(!anyNames) skBox.appendChild(el("div",{class:"pt-perf"},["(no athletes assigned yet)"]));
       segBox.appendChild(skBox);
     });
     parent.appendChild(segBox);
@@ -3665,31 +3653,12 @@ function viewPracticeTeam(container){
       if(sk.syncedWithPrev) h.appendChild(el("span",{class:"pttag"},["same time as Skill "+si]));
       if(sk.notJudged) h.appendChild(el("span",{class:"pttag"},["not judged"]));
       row.appendChild(h);
-      // Non-tumbling + non-Toss can use a formation diagram; Tumbling + fallback use a line of names
-      var fn = (sk.category === "Acro" || sk.category === "Pyramid" || sk.category === "Toss") ? detectFormation(sk.category, label) : null;
-      if(fn){
-        var grid = el("div",{class:"pformgrid", style:"margin-top:8px;"});
-        (sk.instances || []).forEach(function(inst, ii){
-          var col = el("div",{class:"pformcol"});
-          if((sk.instances||[]).length > 1){
-            var gl = "Group "+(ii+1) + (inst.position ? " @"+positionLabel(inst.position) : "");
-            col.appendChild(el("div",{class:"pformlabel"},[gl]));
-          } else if(inst.position){
-            col.appendChild(el("div",{class:"pformlabel"},["@"+positionLabel(inst.position)]));
-          }
-          var svg = renderFormationSVG(fn, inst, "");
-          if(svg) col.appendChild(svg);
-          grid.appendChild(col);
-        });
-        row.appendChild(grid);
-      } else {
-        var perfs = (sk.instances||[]).map(function(inst,ii){
-          var names = instanceNames(inst).join(", ");
-          var pp = inst.position ? " @"+positionLabel(inst.position) : "";
-          return (sk.instances.length>1 ? "Group "+(ii+1)+pp+": " : (pp?pp.trim()+" — ":""))+(names||"(unassigned)");
-        }).join("   |   ");
-        row.appendChild(el("div",{class:"pteamskillperf"},[perfs || "No athletes assigned yet — set this in Edit mode"]));
-      }
+      var perfs = (sk.instances||[]).map(function(inst,ii){
+        var names = instanceNames(inst).join(", ");
+        var pp = inst.position ? " @"+positionLabel(inst.position) : "";
+        return (sk.instances.length>1 ? "Group "+(ii+1)+pp+": " : (pp?pp.trim()+" — ":""))+(names||"(unassigned)");
+      }).join("   |   ");
+      row.appendChild(el("div",{class:"pteamskillperf"},[perfs || "No athletes assigned yet — set this in Edit mode"]));
       block.appendChild(row);
     });
     container.appendChild(block);
